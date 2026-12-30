@@ -24,7 +24,7 @@ import {
 } from "./adapters.js";
 import { rootOf, status, recover } from "./git.js";
 import { ensure, harness, type Event } from "./model.js";
-import { limit, pack, unpack, project } from "./bundle.js";
+import { limit, pack, unpack, project, renderHandoff } from "./bundle.js";
 const str = { type: "string" } as const,
   flag = { type: "boolean" } as const;
 const log = (v: unknown) =>
@@ -44,7 +44,7 @@ function read(path: string) {
   return readFileSync(path);
 }
 const help =
-  "agent-session doctor | init [--hooks codex,claude --yes] | uninstall --yes | list | status | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--output HANDOFF.md --yes [--replace] | --launch --id UUID --yes [--replace]] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
+  "agent-session doctor | init [--hooks codex,claude --yes] | uninstall --yes | list | status | show [--id UUID] [--max-events N] | diff [--id UUID] | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--max-events N] [--output HANDOFF.md --yes [--replace] | --launch --id UUID --yes [--replace]] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
 async function main() {
   const {
     positionals: [cmd, arg],
@@ -70,6 +70,7 @@ async function main() {
       input: str,
       output: str,
       id: str,
+      "max-events": str,
       event: str,
       include: { type: "string", multiple: true },
       note: str,
@@ -152,6 +153,52 @@ async function main() {
     case "status":
       log({ ...status(root), latest: store.list()[0] });
       break;
+    case "show": {
+      const r = get();
+      const maxEvents = v["max-events"] ? Number(v["max-events"]) : 20;
+      ensure(
+        Number.isInteger(maxEvents) && maxEvents >= 1 && maxEvents <= 1000,
+        "Expected --max-events between 1 and 1000",
+      );
+      const { pending, tests } = project(r);
+      log({
+        meta: { ...r.meta, checksums: undefined },
+        state: r.state,
+        pending,
+        tests,
+        events: r.events
+          .map((e, i) => ({ ref: i + 1, ...e }))
+          .slice(-maxEvents),
+        patchBytes: {
+          staged: r.files["staged.patch"]?.length ?? 0,
+          unstaged: r.files["unstaged.patch"]?.length ?? 0,
+        },
+      });
+      break;
+    }
+    case "diff": {
+      const r = get();
+      const formatPatch = (b: Buffer | undefined) => {
+        if (!b || !b.length) return "";
+        const text = b.toString("utf8");
+        return text.includes("GIT binary patch")
+          ? `[binary patch omitted: ${b.length} bytes]`
+          : text;
+      };
+      log({
+        id: r.meta.id,
+        base: r.state.base,
+        branch: r.state.branch,
+        staged: r.state.staged,
+        unstaged: r.state.unstaged,
+        untracked: r.state.untracked,
+        patches: {
+          staged: formatPatch(r.files["staged.patch"]),
+          unstaged: formatPatch(r.files["unstaged.patch"]),
+        },
+      });
+      break;
+    }
     case "checkpoint": {
       const batch: Event[] = [];
       for (const kind of [
@@ -303,7 +350,8 @@ async function main() {
       const t = target(v.to || ""),
         r = get(),
         st = status(root);
-      const handoff = project(r).handoff;
+      const maxEvents = v["max-events"] ? Number(v["max-events"]) : 16;
+      const handoff = renderHandoff(r, maxEvents);
       const active = new Set<string>();
       for (const e of r.events)
         if (e.session) {

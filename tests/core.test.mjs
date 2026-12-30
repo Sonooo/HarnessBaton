@@ -480,6 +480,41 @@ test("capture --batch saves multiple JSONL records in one checkpoint", () => {
     clean();
   }
 });
+test("show, diff, and switch --max-events inspect checkpoints without mutating bundle format", () => {
+  const { src, run, put, clean } = setup();
+  try {
+    put("keep.txt", "changed line\n");
+    run(src, [
+      "checkpoint",
+      "--prompt",
+      "Inspect changes",
+      "--task",
+      "Verify diff",
+      "--error",
+      "Boom",
+    ]);
+    const id = run(src, ["checkpoint", "--error", "Boom"]);
+    const shown = JSON.parse(
+      run(src, ["show", "--id", id, "--max-events", "2"]),
+    );
+    assert.equal(shown.meta.id, id);
+    assert.equal(shown.events.length, 2);
+    assert.equal(shown.pending.length, 1);
+    assert(shown.patchBytes.unstaged > 0);
+    const diffOut = JSON.parse(run(src, ["diff", "--id", id]));
+    assert.deepEqual(diffOut.unstaged, ["keep.txt"]);
+    assert.match(diffOut.patches.unstaged, /\+changed line/);
+    const wide = run(src, ["switch", "--to", "claude", "--max-events", "30"]);
+    assert.match(wide, /## Unique reported errors/);
+    const boomCount = (
+      wide.match(/Unique reported errors[\s\S]*?## Recent/)?.[0] ?? ""
+    ).match(/Boom/g)?.length;
+    assert.equal(boomCount, 1);
+    run(src, ["show", "--max-events", "0"], "", false);
+  } finally {
+    clean();
+  }
+});
 test("Codex exec records file edits, Windows assertion failures and missing exits", () => {
   const completed = (item) => parse({ type: "item.completed", item }, "codex");
   const edit = completed({

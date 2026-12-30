@@ -24,7 +24,7 @@ export class Store {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(file);
     this.db.exec(
-      "PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS managed(target TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS points(id TEXT PRIMARY KEY, sid TEXT, meta TEXT, state TEXT, refs TEXT, imported INTEGER); CREATE TABLE IF NOT EXISTS logs(sid TEXT, seq INTEGER, body TEXT, PRIMARY KEY(sid,seq)); CREATE TABLE IF NOT EXISTS blobs(hash TEXT PRIMARY KEY, data BLOB)",
+      "PRAGMA busy_timeout=5000; PRAGMA secure_delete=ON; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS managed(target TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS points(id TEXT PRIMARY KEY, sid TEXT, meta TEXT, state TEXT, refs TEXT, imported INTEGER); CREATE TABLE IF NOT EXISTS logs(sid TEXT, seq INTEGER, body TEXT, PRIMARY KEY(sid,seq)); CREATE TABLE IF NOT EXISTS blobs(hash TEXT PRIMARY KEY, data BLOB); PRAGMA user_version=1;",
     );
   }
   list() {
