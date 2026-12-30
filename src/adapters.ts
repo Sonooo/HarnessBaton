@@ -228,8 +228,8 @@ export function launchSpec(t: Target, root: string) {
             : "@anthropic-ai/claude-code/bin/claude.exe",
         )
       : path;
-  const file = realpathSync(candidate);
-  const rel = relative(root, file);
+  const file = realpathSync.native(candidate);
+  const rel = relative(realpathSync.native(root), file);
   ensure(
     (rel.startsWith(".." + (process.platform === "win32" ? "\\" : "/")) ||
       isAbsolute(rel)) &&
@@ -677,7 +677,7 @@ export function checkOrigin(root: string, r: any) {
     Array.isArray(paths) &&
       paths.length === 1 &&
       typeof paths[0] === "string" &&
-      realpathSync(paths[0]) === root,
+      realpathSync.native(paths[0]) === realpathSync.native(root),
     "Hook workspace mismatch",
   );
 }

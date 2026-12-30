@@ -5,8 +5,30 @@
  "type": "module",
  "license": "MIT",
  "bin": {
-  "agent-session": "dist/cli.js"
+  "agent-session": "dist/cli.js",
+  "harnessbaton": "dist/cli.js"
  },
+ "repository": {
+  "type": "git",
+  "url": "git+https://github.com/Sonooo/HarnessBaton.git"
+ },
+ "homepage": "https://github.com/Sonooo/HarnessBaton#readme",
+ "bugs": {
+  "url": "https://github.com/Sonooo/HarnessBaton/issues"
+ },
+ "keywords": [
+  "ai-agents",
+  "handoff",
+  "git",
+  "checkpoint",
+  "codex",
+  "claude-code",
+  "opencode",
+  "copilot",
+  "antigravity",
+  "mcp",
+  "offline"
+ ],
  "files": [
   "dist",
   "skills",

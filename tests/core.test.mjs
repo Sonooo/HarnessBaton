@@ -143,6 +143,28 @@ test("consent, project isolation, hook lifecycle, retention", () => {
     const args = ["hook", "--from", "codex", "--event", "UserPromptSubmit"];
     run(src, args, JSON.stringify({ cwd: "/", prompt: "unrelated" }), false);
     run(src, args, JSON.stringify({ cwd: src, prompt: "Save this" }));
+    if (process.platform === "win32") {
+      run(
+        src,
+        args,
+        JSON.stringify({ cwd: src.toLowerCase(), prompt: "Case-variant path" }),
+      );
+      const shortPath = execFileSync(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-Command",
+          `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${src.replace(/'/g, "''")}').ShortPath`,
+        ],
+        { encoding: "utf8" },
+      ).trim();
+      if (shortPath)
+        run(
+          src,
+          args,
+          JSON.stringify({ cwd: shortPath, prompt: "Short path" }),
+        );
+    }
     assert.match(run(src, ["switch", "--to", "claude"]), /Save this/);
     put(".claude/settings.local.json", '{"custom":true}');
     run(src, ["uninstall", "--yes"]);
@@ -241,7 +263,10 @@ test("offline packed npm install and npx command", () => {
     );
     const bin =
       process.platform === "win32" ? "agent-session.cmd" : "bin/agent-session";
+    const alias =
+      process.platform === "win32" ? "harnessbaton.cmd" : "bin/harnessbaton";
     assert(existsSync(join(prefix, bin)));
+    assert(existsSync(join(prefix, alias)));
     assert.match(
       npm(
         src,

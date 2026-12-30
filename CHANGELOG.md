@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.1.0 — Unreleased
+## Unreleased
+
+- Canonicalized hook origin and launch target paths with `realpathSync.native` so Windows 8.3 short paths and path-casing differences match the enrolled repository root.
+- Added npm package metadata (`repository`, `homepage`, `bugs`, `keywords`) and a `harnessbaton` bin alias alongside `agent-session`.
+- Updated `README.md` for the published `0.1.0` npm release and added Prettier format checking to CI.
+
+## 0.1.0 — 2026-12-30
 
 - Added local SQLite checkpoints, five adapter profiles and portable Git recovery.
 - Added offline CLI workflows, reviewed Markdown handoffs and optional stdio MCP tools.

@@ -2,9 +2,18 @@
 
 Pick up an unfinished coding task in a fresh agent conversation. HarnessBaton records visible evidence and restorable Git changes locally. Checkpointing, inspection and export need no LLM, account, container or network connection.
 
-**Unpublished MVP.** Use a trusted Git checkout with at least one commit, Git 2.40+ and Node.js 24.12+ with npm. On Windows use PowerShell and Git for Windows. The same commands work on macOS and Linux.
+Published on npm as `harnessbaton@0.1.0` ([npm](https://www.npmjs.com/package/harnessbaton), [GitHub releases](https://github.com/Sonooo/HarnessBaton/releases)). Use a trusted Git checkout with at least one commit, Git 2.40+ and Node.js 24.12+ with npm. On Windows use PowerShell and Git for Windows. The same commands work on macOS and Linux.
 
-## Install from source
+## Install
+
+```sh
+npm install -g harnessbaton
+agent-session doctor
+```
+
+For a one-off npx trial, run `npx harnessbaton init` (or `agent-session init` after global install) from the desired Git project. Use a global install for hooks. Verify publisher and package identity before installing.
+
+To install from source instead:
 
 ```sh
 npm ci
@@ -13,8 +22,6 @@ npm pack
 npm install -g ./harnessbaton-0.1.0.tgz
 agent-session doctor
 ```
-
-For a local npx trial, run `npx --package=/absolute/path/harnessbaton-0.1.0.tgz agent-session init` from the desired Git project. Use a global install for hooks. After an authorized release the intended commands are `npm install -g harnessbaton` and `npx harnessbaton init`. Verify publisher and package identity first.
 
 ## Leave a task
 
