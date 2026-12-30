@@ -44,7 +44,7 @@ function read(path: string) {
   return readFileSync(path);
 }
 const help =
-  "agent-session doctor | init [--hooks codex,claude --yes] | uninstall --yes | list | status | show [--id UUID] [--max-events N] | diff [--id UUID] | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--max-events N] [--output HANDOFF.md --yes [--replace] | --launch --id UUID --yes [--replace]] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
+  "agent-session doctor | init [--hooks codex,claude [--merge] --yes] | uninstall --yes | list | status | show [--id UUID] [--max-events N] | diff [--id UUID] | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--max-events N] [--output HANDOFF.md --yes [--replace] | --launch --id UUID --yes [--replace]] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
 async function main() {
   const {
     positionals: [cmd, arg],
@@ -57,6 +57,7 @@ async function main() {
       new: flag,
       binary: flag,
       batch: flag,
+      merge: flag,
       replace: flag,
       launch: flag,
       apply: flag,
@@ -121,7 +122,7 @@ async function main() {
     if (names)
       for (const name of names.split(",")) {
         const t = target(name.trim());
-        if (hook(root, t))
+        if (hook(root, t, false, !!v.merge))
           store.db.prepare("INSERT OR IGNORE INTO managed VALUES (?)").run(t);
       }
     log(

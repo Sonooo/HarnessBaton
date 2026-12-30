@@ -511,6 +511,42 @@ test("capture --batch saves multiple JSONL records in one checkpoint", () => {
     clean();
   }
 });
+test("init --merge adds and uninstall removes only HarnessBaton hook entries", () => {
+  const { src, run, put, clean } = setup();
+  try {
+    mkdirSync(join(src, ".claude"), { recursive: true });
+    const existing = {
+      custom: true,
+      hooks: {
+        PostToolUse: [
+          {
+            matcher: "Edit",
+            hooks: [{ type: "command", command: "echo user" }],
+          },
+        ],
+      },
+    };
+    const file = join(src, ".claude/settings.local.json");
+    put(".claude/settings.local.json", JSON.stringify(existing, null, 2));
+    run(src, ["init", "--hooks", "claude", "--yes"], "", false);
+    run(src, ["init", "--hooks", "claude", "--merge", "--yes"]);
+    const merged = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(merged.custom, true);
+    assert.equal(merged.hooks.PostToolUse.length, 2);
+    assert.equal(merged.hooks.PostToolUse[0].hooks[0].command, "echo user");
+    // Re-running merge is idempotent.
+    run(src, ["init", "--hooks", "claude", "--merge", "--yes"]);
+    assert.equal(
+      JSON.parse(readFileSync(file, "utf8")).hooks.PostToolUse.length,
+      2,
+    );
+    run(src, ["uninstall", "--yes"]);
+    const after = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(after, existing);
+  } finally {
+    clean();
+  }
+});
 test("show, diff, and switch --max-events inspect checkpoints without mutating bundle format", () => {
   const { src, run, put, clean } = setup();
   try {

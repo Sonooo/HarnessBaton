@@ -322,7 +322,10 @@ export function launchSpec(t: Target, root: string) {
     ? { command: process.execPath, args: [file, ...args] }
     : { command: file, args };
 }
-export function hook(root: string, t: Target, remove = false) {
+function isPlainObject(v: unknown): v is Record<string, any> {
+  return !!v && typeof v === "object" && !Array.isArray(v);
+}
+export function hook(root: string, t: Target, remove = false, merge = false) {
   const conf = adapters[t].config;
   ensure(conf, "Use OpenCode export or manual checkpoints");
   const file = join(root, conf);
@@ -342,22 +345,35 @@ export function hook(root: string, t: Target, remove = false) {
     t === "antigravity"
       ? ["PostToolUse", "Stop"]
       : ["UserPromptSubmit", "PostToolUse", "Stop"];
+  const prefix = "agent-session hook --from " + t + " --event ";
+  const isOwned = (entry: any): boolean => {
+    if (!isPlainObject(entry)) return false;
+    if (typeof entry.command === "string")
+      return entry.command.startsWith(prefix);
+    if (Array.isArray(entry.hooks))
+      return (
+        entry.hooks.length > 0 &&
+        entry.hooks.every(
+          (h: any) =>
+            isPlainObject(h) &&
+            typeof h.command === "string" &&
+            h.command.startsWith(prefix),
+        )
+      );
+    return false;
+  };
   const hooks = Object.fromEntries(
     events.map((e) => [
       e,
       [
         {
           ...(e === "PostToolUse" ? { matcher: ".*" } : {}),
-          hooks: [
-            {
-              type: "command",
-              command: "agent-session hook --from " + t + " --event " + e,
-            },
-          ],
+          hooks: [{ type: "command", command: prefix + e }],
         },
       ],
     ]),
   );
+  const copilotNames = ["userPromptSubmitted", "postToolUse", "agentStop"];
   const content =
     JSON.stringify(
       t === "antigravity"
@@ -366,10 +382,7 @@ export function hook(root: string, t: Target, remove = false) {
           ? {
               version: 1,
               hooks: Object.fromEntries(
-                events.map((e, i) => [
-                  ["userPromptSubmitted", "postToolUse", "agentStop"][i],
-                  hooks[e][0].hooks,
-                ]),
+                events.map((e, i) => [copilotNames[i], hooks[e][0].hooks]),
               ),
             }
           : { hooks },
@@ -378,16 +391,152 @@ export function hook(root: string, t: Target, remove = false) {
     ) + "\n";
   if (existsSync(file)) {
     ensure(
-      lstatSync(file).isFile() &&
-        [
-          content,
-          ...(remove && t === "antigravity"
-            ? [JSON.stringify({ harnessbaton: hooks }, null, 2) + "\n"]
-            : []),
-        ].includes(readFileSync(file, "utf8")),
-      "Existing or edited config left untouched",
+      lstatSync(file).isFile() && !lstatSync(file).isSymbolicLink(),
+      "Unsafe config file",
     );
-    if (remove) unlinkSync(file);
+    const existing = readFileSync(file, "utf8");
+    const exactMatch = [
+      content,
+      ...(remove && t === "antigravity"
+        ? [JSON.stringify({ harnessbaton: hooks }, null, 2) + "\n"]
+        : []),
+    ].includes(existing);
+    if (exactMatch) {
+      if (remove) unlinkSync(file);
+      return !remove;
+    }
+    if (remove) {
+      let doc: any;
+      try {
+        doc = JSON.parse(existing);
+      } catch {
+        throw Error("Existing or edited config left untouched");
+      }
+      ensure(isPlainObject(doc), "Existing or edited config left untouched");
+      let changed = false;
+      if (t === "antigravity") {
+        const current = JSON.stringify(doc.harnessbaton);
+        if (
+          Object.hasOwn(doc, "harnessbaton") &&
+          [
+            JSON.stringify({ ...hooks, Stop: hooks.Stop[0].hooks }),
+            JSON.stringify(hooks),
+          ].includes(current)
+        ) {
+          delete doc.harnessbaton;
+          changed = true;
+        }
+      } else {
+        const container = doc.hooks;
+        ensure(
+          isPlainObject(container),
+          "Existing or edited config left untouched",
+        );
+        for (const [k, arr] of Object.entries(container)) {
+          if (!Array.isArray(arr)) continue;
+          const filtered = arr
+            .map((entry: any) => {
+              if (isOwned(entry)) {
+                changed = true;
+                return null;
+              }
+              if (isPlainObject(entry) && Array.isArray(entry.hooks)) {
+                const sub = entry.hooks.filter((h: any) => !isOwned(h));
+                if (sub.length !== entry.hooks.length) {
+                  changed = true;
+                  return sub.length ? { ...entry, hooks: sub } : null;
+                }
+              }
+              return entry;
+            })
+            .filter((x: any) => x !== null);
+          if (filtered.length) container[k] = filtered;
+          else {
+            delete container[k];
+          }
+        }
+        if (changed && Object.keys(container).length === 0) delete doc.hooks;
+      }
+      ensure(changed, "Existing or edited config left untouched");
+      const remainingKeys = Object.keys(doc);
+      if (
+        remainingKeys.length === 0 ||
+        (t === "copilot" &&
+          remainingKeys.length === 1 &&
+          remainingKeys[0] === "version")
+      ) {
+        unlinkSync(file);
+      } else {
+        writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", {
+          flag: "w",
+          mode: 0o600,
+        });
+      }
+      return;
+    }
+    ensure(merge, "Existing or edited config left untouched");
+    let doc: any;
+    try {
+      doc = JSON.parse(existing);
+    } catch {
+      throw Error("Existing config is not valid JSON");
+    }
+    ensure(isPlainObject(doc), "Existing config must be a JSON object");
+    if (t === "antigravity") {
+      ensure(
+        !Object.hasOwn(doc, "harnessbaton") ||
+          JSON.stringify(doc.harnessbaton) ===
+            JSON.stringify({ ...hooks, Stop: hooks.Stop[0].hooks }),
+        "Conflicting harnessbaton entry in existing config",
+      );
+      doc.harnessbaton = { ...hooks, Stop: hooks.Stop[0].hooks };
+    } else if (t === "copilot") {
+      ensure(
+        doc.version === undefined || doc.version === 1,
+        "Unsupported Copilot hooks version",
+      );
+      doc.version = 1;
+      ensure(
+        doc.hooks === undefined || isPlainObject(doc.hooks),
+        "Existing hooks field must be an object",
+      );
+      const container = isPlainObject(doc.hooks) ? doc.hooks : {};
+      for (let i = 0; i < events.length; i++) {
+        const key = copilotNames[i];
+        const cmd = prefix + events[i];
+        const list = container[key] === undefined ? [] : container[key];
+        ensure(Array.isArray(list), "Existing hook list must be an array");
+        if (!list.some((h: any) => isPlainObject(h) && h.command === cmd))
+          list.push(...hooks[events[i]][0].hooks);
+        container[key] = list;
+      }
+      doc.hooks = container;
+    } else {
+      ensure(
+        doc.hooks === undefined || isPlainObject(doc.hooks),
+        "Existing hooks field must be an object",
+      );
+      const container = isPlainObject(doc.hooks) ? doc.hooks : {};
+      for (const e of events) {
+        const cmd = prefix + e;
+        const list = container[e] === undefined ? [] : container[e];
+        ensure(Array.isArray(list), "Existing hook list must be an array");
+        const already = list.some(
+          (entry: any) =>
+            isPlainObject(entry) &&
+            Array.isArray(entry.hooks) &&
+            entry.hooks.some((h: any) => isPlainObject(h) && h.command === cmd),
+        );
+        if (!already) list.push(...hooks[e]);
+        container[e] = list;
+      }
+      doc.hooks = container;
+    }
+    writeFileSync(file, JSON.stringify(doc, null, 2) + "\n", {
+      flag: "w",
+      mode: 0o600,
+    });
+    return true;
   } else if (!remove) {
     writeFileSync(file, content, { flag: "wx", mode: 0o600 });
     return true;
