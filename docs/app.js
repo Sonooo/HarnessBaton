@@ -153,8 +153,17 @@
   );
   updateBuilder();
 
-  // Compatibility matrix (all 20 directional pairs)
-  const harnesses = ["codex", "claude", "antigravity", "copilot", "opencode"];
+  // Compatibility matrix (all 56 directional pairs across 8 harnesses)
+  const harnesses = [
+    "codex",
+    "claude",
+    "antigravity",
+    "copilot",
+    "opencode",
+    "cursor",
+    "gemini",
+    "copilot-cli",
+  ];
   const liveStatus = {
     "codex->claude": ["Partially supported", "amber", "Discovery + CONTEXT/HANDOFF ok; claude -p timed out on custom model"],
     "codex->antigravity": ["MCP-assisted ready", "blue", "Context bundle verified; IDE UI not automated"],
@@ -192,7 +201,15 @@
       for (const to of harnesses) {
         if (t && to !== t) continue;
         if (from === to) continue;
-        const [label, cls, note] = liveStatus[`${from}->${to}`];
+        const [label, cls, note] = liveStatus[`${from}->${to}`] || [
+          from === "copilot-cli" || to === "copilot-cli"
+            ? "Discovery / Fixture verified"
+            : "Fixture verified",
+          "blue",
+          from === "copilot-cli" || to === "copilot-cli"
+            ? "Local ~/.copilot/session-state events.jsonl read-only discovery verified; CLI turn not automated"
+            : "Not installed locally; automated fixture + hook merge + allowlist tests pass",
+        ];
         rows.push(`
           <tr>
             <td><code>${from}</code></td>

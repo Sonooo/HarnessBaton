@@ -54,6 +54,24 @@ export const adapters = {
     config: "",
     guide: "Start opencode in this workspace with a new session.",
   },
+  cursor: {
+    bin: "cursor-agent",
+    config: ".cursor/hooks.json",
+    guide:
+      "Open this checkout in Cursor IDE or cursor-agent and ask a fresh chat to review HANDOFF.md and CONTEXT.md.",
+  },
+  gemini: {
+    bin: "gemini",
+    config: ".gemini/settings.json",
+    guide:
+      "Run gemini in this workspace and ask a fresh session to review HANDOFF.md and CONTEXT.md (or connect MCP).",
+  },
+  "copilot-cli": {
+    bin: "copilot",
+    config: ".github/hooks/harnessbaton-cli.json",
+    guide:
+      "Run copilot in this workspace and ask a fresh session to review HANDOFF.md and CONTEXT.md (or connect MCP).",
+  },
 };
 export type Target = keyof typeof adapters;
 export function target(s: string): Target {
@@ -124,6 +142,20 @@ export function findBinary(t: Target) {
       "/usr/bin/antigravity",
       "/opt/Antigravity/antigravity",
     ])
+      if (lstatSync(candidate, { throwIfNoEntry: false })?.isFile())
+        return candidate;
+  }
+  if (!path && t === "cursor") {
+    const candidates =
+      process.platform === "win32" && process.env.LOCALAPPDATA
+        ? [
+            join(process.env.LOCALAPPDATA, "Programs", "cursor", "Cursor.exe"),
+            join(process.env.LOCALAPPDATA, "cursor-agent", "cursor-agent.exe"),
+          ]
+        : process.platform === "darwin"
+          ? ["/Applications/Cursor.app/Contents/MacOS/Cursor"]
+          : ["/usr/local/bin/cursor-agent", "/usr/bin/cursor"];
+    for (const candidate of candidates)
       if (lstatSync(candidate, { throwIfNoEntry: false })?.isFile())
         return candidate;
   }
@@ -227,6 +259,9 @@ export function detect(t: Target) {
       opencode: "opencode-ai",
       antigravity: "",
       copilot: "",
+      cursor: "",
+      gemini: "@google/gemini-cli",
+      "copilot-cli": "@github/copilot",
     }[t];
     const files =
       t === "copilot"
@@ -344,7 +379,11 @@ export function hook(root: string, t: Target, remove = false, merge = false) {
   const events =
     t === "antigravity"
       ? ["PostToolUse", "Stop"]
-      : ["UserPromptSubmit", "PostToolUse", "Stop"];
+      : t === "cursor"
+        ? ["beforeSubmitPrompt", "afterShellExecution", "stop"]
+        : t === "gemini"
+          ? ["BeforeAgent", "AfterTool", "AfterAgent"]
+          : ["UserPromptSubmit", "PostToolUse", "Stop"];
   const prefix = "agent-session hook --from " + t + " --event ";
   const isOwned = (entry: any): boolean => {
     if (!isPlainObject(entry)) return false;
@@ -362,30 +401,43 @@ export function hook(root: string, t: Target, remove = false, merge = false) {
       );
     return false;
   };
-  const hooks = Object.fromEntries(
+  const hooks: Record<string, any[]> = Object.fromEntries(
     events.map((e) => [
       e,
-      [
-        {
-          ...(e === "PostToolUse" ? { matcher: ".*" } : {}),
-          hooks: [{ type: "command", command: prefix + e }],
-        },
-      ],
+      t === "cursor"
+        ? [{ command: prefix + e }]
+        : t === "gemini"
+          ? [
+              {
+                name: "harnessbaton-" + e,
+                type: "command",
+                command: prefix + e,
+              },
+            ]
+          : [
+              {
+                ...(e === "PostToolUse" ? { matcher: ".*" } : {}),
+                hooks: [{ type: "command", command: prefix + e }],
+              },
+            ],
     ]),
   );
   const copilotNames = ["userPromptSubmitted", "postToolUse", "agentStop"];
+  const isCopilotShape = t === "copilot" || t === "copilot-cli";
   const content =
     JSON.stringify(
       t === "antigravity"
         ? { harnessbaton: { ...hooks, Stop: hooks.Stop[0].hooks } }
-        : t === "copilot"
-          ? {
-              version: 1,
-              hooks: Object.fromEntries(
-                events.map((e, i) => [copilotNames[i], hooks[e][0].hooks]),
-              ),
-            }
-          : { hooks },
+        : t === "cursor"
+          ? { version: 1, hooks }
+          : isCopilotShape
+            ? {
+                version: 1,
+                hooks: Object.fromEntries(
+                  events.map((e, i) => [copilotNames[i], hooks[e][0].hooks]),
+                ),
+              }
+            : { hooks },
       null,
       2,
     ) + "\n";
@@ -461,7 +513,7 @@ export function hook(root: string, t: Target, remove = false, merge = false) {
       const remainingKeys = Object.keys(doc);
       if (
         remainingKeys.length === 0 ||
-        (t === "copilot" &&
+        ((t === "copilot" || t === "copilot-cli" || t === "cursor") &&
           remainingKeys.length === 1 &&
           remainingKeys[0] === "version")
       ) {
@@ -490,7 +542,7 @@ export function hook(root: string, t: Target, remove = false, merge = false) {
         "Conflicting harnessbaton entry in existing config",
       );
       doc.harnessbaton = { ...hooks, Stop: hooks.Stop[0].hooks };
-    } else if (t === "copilot") {
+    } else if (t === "copilot" || t === "copilot-cli") {
       ensure(
         doc.version === undefined || doc.version === 1,
         "Unsupported Copilot hooks version",
@@ -509,6 +561,41 @@ export function hook(root: string, t: Target, remove = false, merge = false) {
         if (!list.some((h: any) => isPlainObject(h) && h.command === cmd))
           list.push(...hooks[events[i]][0].hooks);
         container[key] = list;
+      }
+      doc.hooks = container;
+    } else if (t === "cursor") {
+      ensure(
+        doc.version === undefined || doc.version === 1,
+        "Unsupported Cursor hooks version",
+      );
+      doc.version = 1;
+      ensure(
+        doc.hooks === undefined || isPlainObject(doc.hooks),
+        "Existing hooks field must be an object",
+      );
+      const container = isPlainObject(doc.hooks) ? doc.hooks : {};
+      for (const e of events) {
+        const cmd = prefix + e;
+        const list = container[e] === undefined ? [] : container[e];
+        ensure(Array.isArray(list), "Existing hook list must be an array");
+        if (!list.some((h: any) => isPlainObject(h) && h.command === cmd))
+          list.push(...hooks[e]);
+        container[e] = list;
+      }
+      doc.hooks = container;
+    } else if (t === "gemini") {
+      ensure(
+        doc.hooks === undefined || isPlainObject(doc.hooks),
+        "Existing hooks field must be an object",
+      );
+      const container = isPlainObject(doc.hooks) ? doc.hooks : {};
+      for (const e of events) {
+        const cmd = prefix + e;
+        const list = container[e] === undefined ? [] : container[e];
+        ensure(Array.isArray(list), "Existing hook list must be an array");
+        if (!list.some((h: any) => isPlainObject(h) && h.command === cmd))
+          list.push(...hooks[e]);
+        container[e] = list;
       }
       doc.hooks = container;
     } else {
@@ -570,10 +657,22 @@ function testOutcome(command: unknown, output: unknown, exit: number) {
 
 export function parse(
   r: any,
-  source: Harness,
+  source: Harness | Target,
   session?: string,
   commands = new Map<string, string>(),
 ): Event[] {
+  const v1Source: Harness = (
+    [
+      "codex",
+      "claude",
+      "antigravity",
+      "copilot",
+      "opencode",
+      "manual",
+    ].includes(source)
+      ? source
+      : "manual"
+  ) as Harness;
   const out: Event[] = [];
   if (!r || typeof r !== "object") return out;
   if (source === "opencode" && Array.isArray(r.messages))
@@ -591,7 +690,7 @@ export function parse(
             "~",
           )
           .slice(0, 32768),
-        source,
+        source: v1Source,
         session: clean(
           r.session_id ??
             r.sessionId ??
@@ -610,8 +709,13 @@ export function parse(
   }
   const name = r.hook_event_name ?? r.hookEventName;
   if (name) {
-    if (name === "UserPromptSubmit") add("prompt", r.prompt);
-    if (name === "Stop") {
+    if (
+      name === "UserPromptSubmit" ||
+      name === "beforeSubmitPrompt" ||
+      name === "BeforeAgent"
+    )
+      add("prompt", r.prompt ?? r.message);
+    if (name === "Stop" || name === "stop" || name === "AfterAgent") {
       if (source === "antigravity") {
         const reason =
           typeof r.terminationReason === "string"
@@ -624,23 +728,36 @@ export function parse(
         else add("stop", "Turn ended");
         return out;
       }
-      add("reply", r.last_assistant_message);
+      add("reply", r.last_assistant_message ?? r.prompt_response ?? r.response);
       add("stop", "Turn ended");
     }
-    if (name === "PostToolUse") {
+    if (
+      name === "PostToolUse" ||
+      name === "afterShellExecution" ||
+      name === "AfterTool"
+    ) {
       let input = r.tool_input ?? r.toolCall?.args ?? r.toolArgs;
       if (typeof input === "string")
         try {
           input = JSON.parse(input);
         } catch {}
       const result = r.tool_response ?? r.result ?? r.toolResult;
-      add("tool", r.tool_name ?? r.toolCall?.name ?? r.toolName);
-      add("tool", input?.command ?? input?.CommandLine);
+      add(
+        "tool",
+        r.tool_name ??
+          r.toolCall?.name ??
+          r.toolName ??
+          (name === "afterShellExecution" ? "shell" : undefined),
+      );
+      add("tool", r.command ?? input?.command ?? input?.CommandLine);
       add(
         "result",
         typeof result === "string"
           ? result
-          : (result?.stdout ?? result?.output ?? result?.textResultForLlm),
+          : (r.output ??
+              result?.stdout ??
+              result?.output ??
+              result?.textResultForLlm),
       );
       add("error", result?.stderr);
       if (source === "antigravity") add("error", r.error);
@@ -900,7 +1017,7 @@ export function parse(
   return out;
 }
 export function checkOrigin(root: string, r: any) {
-  const paths = r.workspacePaths ?? [r.cwd];
+  const paths = r.workspacePaths ?? r.workspace_roots ?? [r.cwd];
   ensure(
     Array.isArray(paths) &&
       paths.length === 1 &&

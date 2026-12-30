@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HarnessBaton v0.2.0 — Offline Checkpoints &amp; Universal AI Agent Handoffs</title>
+    <title>HarnessBaton v0.3.0 — Offline Checkpoints &amp; Universal AI Agent Handoffs</title>
     <meta
       name="description"
       content="Complete guide, CLI reference, MCP server docs, and interactive migration builder for HarnessBaton — offline Git checkpoints and cross-harness coding agent session migration."
@@ -14,11 +14,11 @@
     <meta property="og:url" content="https://sonooo.github.io/HarnessBaton/" />
     <meta
       property="og:title"
-      content="HarnessBaton v0.2.0 — Offline Checkpoints &amp; Universal AI Agent Handoffs"
+      content="HarnessBaton v0.3.0 — Offline Checkpoints &amp; Universal AI Agent Handoffs"
     />
     <meta
       property="og:description"
-      content="Transfer unfinished coding sessions across Codex, Claude Code, Antigravity, OpenCode, and GitHub Copilot with local SQLite FTS5 search, 21+ read-only MCP tools, and restorable Git state."
+      content="Transfer unfinished coding sessions across 8 harnesses: Codex, Claude Code, Antigravity, OpenCode, VS Code Copilot, Cursor, Gemini CLI, and GitHub Copilot CLI."
     />
     <meta
       property="og:image"
@@ -53,7 +53,7 @@
         <a href="#top" class="brand">
           <span class="brand-mark">HB</span>
           <span>HarnessBaton</span>
-          <span class="version-pill">v0.2.0</span>
+          <span class="version-pill">v0.3.0</span>
         </a>
       </div>
       <div class="topbar-controls">
@@ -93,7 +93,7 @@
         </div>
         <div class="nav-group">
           <div class="nav-label">Reference</div>
-          <a href="#compatibility">20-Pair Matrix</a>
+          <a href="#compatibility">56-Pair Matrix</a>
           <a href="#cli">CLI Reference</a>
           <a href="#mcp">MCP Server &amp; Skill</a>
           <a href="#security">Security &amp; Privacy</a>
@@ -123,8 +123,8 @@ agent-session init</pre>
           </div>
 
           <div class="stat-strip">
-            <div class="stat-card"><strong>5 + 3</strong><span>Supported + planned harnesses</span></div>
-            <div class="stat-card"><strong>20 Pairs</strong><span>Directional migration paths</span></div>
+            <div class="stat-card"><strong>8</strong><span>Supported AI harnesses</span></div>
+            <div class="stat-card"><strong>56 Pairs</strong><span>Directional migration paths</span></div>
             <div class="stat-card"><strong>21+ Tools</strong><span>Read-only MCP retrieval (FTS5)</span></div>
             <div class="stat-card"><strong>Zero Cloud</strong><span>100% local SQLite &amp; ZIP</span></div>
           </div>
@@ -143,6 +143,9 @@ agent-session init</pre>
                   <option value="opencode">OpenCode</option>
                   <option value="copilot">GitHub Copilot (VS Code)</option>
                   <option value="antigravity">Google Antigravity</option>
+                  <option value="cursor">Cursor IDE &amp; CLI</option>
+                  <option value="gemini">Gemini CLI</option>
+                  <option value="copilot-cli">GitHub Copilot CLI</option>
                   <option value="manual">Manual checkpoint</option>
                 </select>
               </div>
@@ -154,6 +157,9 @@ agent-session init</pre>
                   <option value="codex">OpenAI Codex</option>
                   <option value="opencode">OpenCode</option>
                   <option value="copilot">GitHub Copilot (VS Code)</option>
+                  <option value="cursor">Cursor IDE &amp; CLI</option>
+                  <option value="gemini">Gemini CLI</option>
+                  <option value="copilot-cli">GitHub Copilot CLI</option>
                 </select>
               </div>
               <div class="field">
@@ -366,7 +372,9 @@ agent-session inspect &lt;session-id&gt;</pre>
               <button class="tab-btn" data-tab="antigravity" type="button">Antigravity</button>
               <button class="tab-btn" data-tab="opencode" type="button">OpenCode</button>
               <button class="tab-btn" data-tab="copilot" type="button">VS Code Copilot</button>
-              <button class="tab-btn" data-tab="planned" type="button">Planned Adapters</button>
+              <button class="tab-btn" data-tab="cursor" type="button">Cursor</button>
+              <button class="tab-btn" data-tab="gemini" type="button">Gemini CLI</button>
+              <button class="tab-btn" data-tab="copilot-cli" type="button">Copilot CLI</button>
             </div>
 
             <div class="tab-panel active card" data-panel="codex">
@@ -419,14 +427,37 @@ agent-session inspect &lt;session-id&gt;</pre>
               <p>Open the folder in VS Code, start a new Copilot Chat, and attach <code>HANDOFF.md</code> / <code>CONTEXT.md</code>. Raw tool inputs/outputs and diffs in VS Code exports are omitted for privacy.</p>
             </div>
 
-            <div class="tab-panel card" data-panel="planned">
-              <h3>Planned Extensible Adapter Slots</h3>
-              <p>The adapter registry (<code>src/registry.ts</code>) and discovery API (<code>registerDiscoveryAdapter</code>) reserve slots for:</p>
-              <ul>
-                <li><strong>Cursor</strong> (<code>cursor</code>) — pending verified <code>~/.cursor/chats/</code> schema.</li>
-                <li><strong>Gemini CLI</strong> (<code>gemini</code>) — pending verified session browser schema.</li>
-                <li><strong>GitHub Copilot CLI</strong> (<code>copilot-cli</code>) — pending verified <code>~/.copilot/session-state/</code> JSONL schema.</li>
-              </ul>
+            <div class="tab-panel card" data-panel="cursor">
+              <h3>Cursor IDE &amp; CLI</h3>
+              <p><strong>Discovery:</strong> Read-only scan of <code>~/.cursor/chats/</code> (<code>$CURSOR_HOME/chats</code>). <strong>Hooks:</strong> <code>.cursor/hooks.json</code> (<code>beforeSubmitPrompt</code>, <code>afterShellExecution</code>, <code>stop</code>).</p>
+              <div class="code-block">
+                <div class="code-header"><span>Switch to Cursor</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session init --hooks cursor --merge --yes
+agent-session switch --to cursor --full --yes --replace</pre>
+              </div>
+              <p>Open the folder in Cursor IDE or <code>cursor-agent</code> and ask a fresh chat to review <code>HANDOFF.md</code> and <code>CONTEXT.md</code> (or connect MCP).</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="gemini">
+              <h3>Gemini CLI</h3>
+              <p><strong>Discovery:</strong> Read-only scan of <code>~/.gemini/tmp/**/chats/session-*.jsonl</code> (<code>$GEMINI_HOME/tmp</code>). <strong>Hooks:</strong> <code>.gemini/settings.json</code> (<code>BeforeAgent</code>, <code>AfterTool</code>, <code>AfterAgent</code>, safely merged with your settings).</p>
+              <div class="code-block">
+                <div class="code-header"><span>Switch to Gemini CLI</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session init --hooks gemini --merge --yes
+agent-session switch --to gemini --full --yes --replace</pre>
+              </div>
+              <p>Thought blocks and system instructions are strictly excluded. Start <code>gemini</code> in the workspace and reference <code>HANDOFF.md</code> / <code>CONTEXT.md</code>.</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="copilot-cli">
+              <h3>GitHub Copilot CLI</h3>
+              <p><strong>Discovery:</strong> Read-only scan of <code>~/.copilot/session-state/**/events.jsonl</code> (<code>$COPILOT_HOME/session-state</code>) matched via <code>session.start</code> context <code>gitRoot</code>/<code>cwd</code>. <strong>Hooks:</strong> <code>.github/hooks/harnessbaton-cli.json</code>.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Switch to Copilot CLI</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session init --hooks copilot-cli --merge --yes
+agent-session switch --to copilot-cli --full --yes --replace</pre>
+              </div>
+              <p><code>system.message</code>, <code>instruction.update</code>, reasoning/encrypted blocks, permissions, and telemetry events are strictly excluded.</p>
             </div>
           </div>
         </section>
@@ -488,8 +519,8 @@ agent-session restore --full --worktree ../recovered --apply --yes</pre>
         </section>
 
         <section id="compatibility">
-          <h2>Compatibility Matrix (All 20 Directional Pairs)</h2>
-          <p>Honest separation between <strong>automated test fixtures</strong> (all 20 pairs + 6-hop chain verified in <code>tests/v2.test.mjs</code>) and <strong>live installed-harness checks</strong> probed on Windows (Codex <code>0.180.0</code>, Claude Code <code>2.1.353</code>, VS Code <code>1.151.1</code> / Copilot <code>0.79.0</code>, Antigravity IDE <code>2.10.0</code>, OpenCode <code>2.6.4</code>).</p>
+          <h2>Compatibility Matrix (All 56 Directional Pairs)</h2>
+          <p>Honest separation between <strong>automated test fixtures</strong> (all 56 pairs + 8-harness chain verified in <code>tests/v2.test.mjs</code>) and <strong>live installed-harness checks</strong> probed on Windows.</p>
           <div class="filter-row">
             <label>Source:
               <select id="m-from">
@@ -499,6 +530,9 @@ agent-session restore --full --worktree ../recovered --apply --yes</pre>
                 <option value="antigravity">antigravity</option>
                 <option value="copilot">copilot</option>
                 <option value="opencode">opencode</option>
+                <option value="cursor">cursor</option>
+                <option value="gemini">gemini</option>
+                <option value="copilot-cli">copilot-cli</option>
               </select>
             </label>
             <label>Destination:
@@ -509,6 +543,9 @@ agent-session restore --full --worktree ../recovered --apply --yes</pre>
                 <option value="antigravity">antigravity</option>
                 <option value="copilot">copilot</option>
                 <option value="opencode">opencode</option>
+                <option value="cursor">cursor</option>
+                <option value="gemini">gemini</option>
+                <option value="copilot-cli">copilot-cli</option>
               </select>
             </label>
           </div>
@@ -662,7 +699,7 @@ agent-session restore --full --worktree ../recovered --apply --yes</pre>
     </div>
 
     <footer>
-      <strong>HarnessBaton v0.2.0</strong> · MIT License ·
+      <strong>HarnessBaton v0.3.0</strong> · MIT License ·
       <a href="https://github.com/Sonooo/HarnessBaton">GitHub</a> ·
       <a href="https://www.npmjs.com/package/harnessbaton">npm</a> ·
       <a href="https://github.com/Sonooo/HarnessBaton/blob/main/HARNESS_COMPATIBILITY.md">Compatibility Report</a> ·

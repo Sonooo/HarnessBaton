@@ -1277,12 +1277,815 @@ export const antigravityDiscoveryAdapter: DiscoveryAdapter = {
   },
 };
 
+// --- Cursor IDE & CLI adapter (strictly allowlisted, read-only) ---
+export function parseCursorSession(
+  file: string,
+  fallbackProject = "",
+): LoadedSession | undefined {
+  let records: any[] = [];
+  if (file.endsWith(".jsonl")) {
+    records = readJsonLines(file);
+  } else {
+    try {
+      const parsed = JSON.parse(readFileSync(file, "utf8"));
+      records = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(parsed?.messages)
+          ? parsed.messages
+          : [parsed];
+    } catch {
+      return undefined;
+    }
+  }
+  if (!records.length) return undefined;
+  const fallbackTs = statSync(file).mtime.toISOString();
+  let sid = hash(file).slice(0, 16);
+  let project = fallbackProject;
+  let lastTs = fallbackTs;
+  let completed = false;
+  let redactedCount = 0;
+  let omittedCount = 0;
+  let discoveredCount = 0;
+  const messages: MessageV2[] = [];
+  const toolCalls: ToolCallRecordV2[] = [];
+  const toolResults: ToolResultRecordV2[] = [];
+  const terminalHistory: TerminalRecordV2[] = [];
+  let prevId: string | null = null;
+  let seq = 0;
+
+  const push = (
+    role: RoleV2,
+    kind: MessageV2["kind"],
+    raw: string,
+    ts: string,
+    model?: string,
+    tcList: MessageV2["toolCalls"] = [],
+  ) => {
+    if (!raw || !raw.trim()) return;
+    const c = cleanText(raw);
+    redactedCount += c.redacted;
+    const m = makeMessage({
+      sid,
+      seq: ++seq,
+      parentId: prevId,
+      timestamp: ts,
+      role,
+      kind,
+      harness: "cursor",
+      text: c.text,
+      model,
+      sourceSessionId: sid,
+      toolCalls: tcList,
+      redacted: c.redacted,
+    });
+    prevId = m.messageId;
+    messages.push(m);
+    return m;
+  };
+
+  for (const r of records) {
+    if (!r || typeof r !== "object") continue;
+    if (typeof (r.session_id ?? r.sessionId ?? r.conversation_id) === "string")
+      sid = String(r.session_id ?? r.sessionId ?? r.conversation_id);
+    if (typeof (r.cwd ?? r.workspace) === "string" && !project)
+      project = String(r.cwd ?? r.workspace);
+    const ts = safeIso(r.timestamp ?? r.createdAt, lastTs);
+    lastTs = ts;
+    const hookName = r.hook_event_name ?? r.hookEventName ?? r.event;
+    if (hookName === "beforeSubmitPrompt" && typeof r.prompt === "string") {
+      discoveredCount++;
+      completed = false;
+      push("user", "prompt", r.prompt, ts, r.model);
+      continue;
+    }
+    if (hookName === "afterShellExecution") {
+      discoveredCount++;
+      const cmd = String(r.command ?? "");
+      const out = String(r.output ?? "");
+      const exitCode = Number.isInteger(r.exit_code ?? r.exitCode)
+        ? Number(r.exit_code ?? r.exitCode)
+        : null;
+      const tcId = "tc_" + (toolCalls.length + 1);
+      const msg = push("tool", "tool", cmd || "shell", ts, r.model, [
+        {
+          toolCallId: tcId,
+          name: "shell",
+          summary: cleanText(cmd).text.slice(0, 4096),
+          status:
+            exitCode === 0
+              ? "completed"
+              : exitCode !== null
+                ? "failed"
+                : "unknown",
+        },
+      ]);
+      toolCalls.push({
+        toolCallId: tcId,
+        messageId: msg?.messageId,
+        name: "shell",
+        summary: cleanText(cmd).text.slice(0, 4096),
+        status:
+          exitCode === 0
+            ? "completed"
+            : exitCode !== null
+              ? "failed"
+              : "unknown",
+        exitCode,
+        timestamp: ts,
+      });
+      if (out) {
+        const resMsg = push(
+          "tool",
+          exitCode !== null && exitCode !== 0 ? "error" : "result",
+          out,
+          ts,
+          r.model,
+        );
+        toolResults.push({
+          toolCallId: tcId,
+          messageId: resMsg?.messageId,
+          name: "shell",
+          output: cleanText(out).text,
+          isError: exitCode !== null && exitCode !== 0,
+          exitCode,
+          timestamp: ts,
+        });
+      }
+      if (cmd)
+        terminalHistory.push({
+          id: "term_" + (terminalHistory.length + 1),
+          messageId: msg?.messageId,
+          command: cleanText(cmd).text.slice(0, 4096),
+          output: cleanText(out).text,
+          exitCode,
+          timestamp: ts,
+        });
+      continue;
+    }
+    if (hookName === "stop") {
+      completed = r.status !== "aborted" && r.status !== "error";
+      if (typeof r.last_assistant_message === "string")
+        push("assistant", "reply", r.last_assistant_message, ts, r.model);
+      continue;
+    }
+    // Generic allowlisted user/assistant records (strictly skip system/developer/reasoning).
+    const role = r.role ?? r.type;
+    if (role === "user" || role === "assistant") {
+      const text =
+        typeof r.text === "string"
+          ? r.text
+          : typeof r.content === "string"
+            ? r.content
+            : Array.isArray(r.content)
+              ? r.content
+                  .filter(
+                    (p: any) =>
+                      p && p.type === "text" && typeof p.text === "string",
+                  )
+                  .map((p: any) => p.text)
+                  .join("\n")
+              : "";
+      if (text.trim()) {
+        discoveredCount++;
+        completed = role === "assistant";
+        push(
+          role,
+          role === "user" ? "prompt" : "reply",
+          text,
+          ts,
+          typeof r.model === "string" ? r.model : undefined,
+        );
+      }
+    } else {
+      omittedCount++;
+    }
+  }
+  if (!messages.length) return undefined;
+  const firstPrompt = messages.find((m) => m.kind === "prompt");
+  const title =
+    firstPrompt?.content[0]?.type === "text"
+      ? firstPrompt.content[0].text.split(/\r?\n/)[0].slice(0, 100)
+      : "Cursor session " + sid.slice(0, 8);
+  return {
+    sessionId: sid,
+    harness: "cursor",
+    title,
+    project,
+    status: completed ? "completed" : "interrupted",
+    messages,
+    toolCalls,
+    toolResults,
+    terminalHistory,
+    redactedCount,
+    omittedCount,
+    discoveredCount,
+  };
+}
+
+export const cursorDiscoveryAdapter: DiscoveryAdapter = {
+  harness: "cursor",
+  list(projectFilter) {
+    const base = join(
+      process.env.CURSOR_HOME || join(homedir(), ".cursor"),
+      "chats",
+    );
+    const out: DiscoveredSession[] = [];
+    for (const file of [
+      ...walkFiles(base, ".jsonl", 4),
+      ...walkFiles(base, ".json", 4),
+    ]) {
+      const loaded = parseCursorSession(file);
+      if (!loaded) continue;
+      if (!matchesProject(loaded.project, projectFilter)) continue;
+      out.push({
+        sessionId: loaded.sessionId,
+        harness: "cursor",
+        title: loaded.title,
+        project: maskHome(loaded.project),
+        messageCount: loaded.messages.length,
+        lastActivity: loaded.messages.at(-1)?.timestamp ?? now(),
+        status: loaded.status,
+        compatibility: "Strategy C (Full context + MCP)",
+        sourceRef: file,
+      });
+    }
+    return out.sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
+  },
+  load(sessionId, projectFilter) {
+    const base = join(
+      process.env.CURSOR_HOME || join(homedir(), ".cursor"),
+      "chats",
+    );
+    for (const file of [
+      ...walkFiles(base, ".jsonl", 4),
+      ...walkFiles(base, ".json", 4),
+    ]) {
+      const loaded = parseCursorSession(file);
+      if (
+        loaded &&
+        (loaded.sessionId === sessionId ||
+          loaded.sessionId.startsWith(sessionId)) &&
+        matchesProject(loaded.project, projectFilter)
+      )
+        return loaded;
+    }
+    throw Error("Cursor session not found: " + sessionId);
+  },
+};
+
+// --- Gemini CLI session adapter (strictly allowlisted, read-only) ---
+export function parseGeminiSession(file: string): LoadedSession | undefined {
+  let records: any[] = [];
+  if (file.endsWith(".jsonl")) {
+    records = readJsonLines(file);
+  } else {
+    try {
+      const parsed = JSON.parse(readFileSync(file, "utf8"));
+      if (Array.isArray(parsed?.messages))
+        records = [
+          {
+            type: "session_metadata",
+            sessionId: parsed.sessionId,
+            cwd: parsed.cwd ?? parsed.projectDir,
+            startTime: parsed.startTime,
+          },
+          ...parsed.messages,
+        ];
+      else records = Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return undefined;
+    }
+  }
+  if (!records.length) return undefined;
+  const fallbackTs = statSync(file).mtime.toISOString();
+  let sid = hash(file).slice(0, 16);
+  let project = "";
+  let lastTs = fallbackTs;
+  let completed = false;
+  let redactedCount = 0;
+  let omittedCount = 0;
+  let discoveredCount = 0;
+  const messages: MessageV2[] = [];
+  const toolCalls: ToolCallRecordV2[] = [];
+  const toolResults: ToolResultRecordV2[] = [];
+  let prevId: string | null = null;
+  let seq = 0;
+
+  const push = (
+    role: RoleV2,
+    kind: MessageV2["kind"],
+    raw: string,
+    ts: string,
+    model?: string,
+    tcList: MessageV2["toolCalls"] = [],
+  ) => {
+    if (!raw || !raw.trim()) return;
+    const c = cleanText(raw);
+    redactedCount += c.redacted;
+    const m = makeMessage({
+      sid,
+      seq: ++seq,
+      parentId: prevId,
+      timestamp: ts,
+      role,
+      kind,
+      harness: "gemini",
+      text: c.text,
+      model,
+      sourceSessionId: sid,
+      toolCalls: tcList,
+      redacted: c.redacted,
+    });
+    prevId = m.messageId;
+    messages.push(m);
+    return m;
+  };
+
+  for (const r of records) {
+    if (!r || typeof r !== "object") continue;
+    const ts = safeIso(r.timestamp ?? r.startTime, lastTs);
+    lastTs = ts;
+    if (r.type === "session_metadata") {
+      if (typeof (r.sessionId ?? r.id) === "string")
+        sid = String(r.sessionId ?? r.id);
+      if (typeof (r.cwd ?? r.projectDir ?? r.projectRoot) === "string")
+        project = String(r.cwd ?? r.projectDir ?? r.projectRoot);
+      continue;
+    }
+    if (r.type === "user" || r.role === "user") {
+      const text =
+        typeof r.content === "string"
+          ? r.content
+          : Array.isArray(r.content)
+            ? r.content
+                .filter((p: any) => typeof p?.text === "string")
+                .map((p: any) => p.text)
+                .join("\n")
+            : "";
+      if (text.trim()) {
+        discoveredCount++;
+        completed = false;
+        push("user", "prompt", text, ts);
+      }
+      continue;
+    }
+    if (
+      r.type === "gemini" ||
+      r.type === "assistant" ||
+      r.role === "assistant" ||
+      r.role === "model"
+    ) {
+      // Strictly exclude r.thoughts / reasoning blocks!
+      if (Array.isArray(r.thoughts) && r.thoughts.length) omittedCount++;
+      const model = typeof r.model === "string" ? r.model : undefined;
+      const text =
+        typeof r.content === "string"
+          ? r.content
+          : Array.isArray(r.content)
+            ? r.content
+                .filter(
+                  (p: any) =>
+                    p &&
+                    !p.thought &&
+                    typeof p.text === "string" &&
+                    p.type !== "thinking",
+                )
+                .map((p: any) => p.text)
+                .join("\n")
+            : "";
+      if (text.trim()) {
+        discoveredCount++;
+        completed = true;
+        push("assistant", "reply", text, ts, model);
+      }
+      if (Array.isArray(r.toolCalls)) {
+        for (const tc of r.toolCalls) {
+          if (!tc || typeof tc !== "object") continue;
+          discoveredCount++;
+          const name = String(tc.name ?? "tool").slice(0, 160);
+          const tcId = String(tc.id ?? "tc_" + (toolCalls.length + 1)).slice(
+            0,
+            160,
+          );
+          const summary = cleanText(
+            name + (tc.args ? " " + JSON.stringify(tc.args).slice(0, 512) : ""),
+          );
+          redactedCount += summary.redacted;
+          const status =
+            tc.status === "error" || tc.status === "failed"
+              ? "failed"
+              : tc.status === "success" || tc.status === "completed"
+                ? "completed"
+                : "unknown";
+          const m = push("tool", "tool", summary.text, ts, model, [
+            {
+              toolCallId: tcId,
+              name,
+              summary: summary.text.slice(0, 4096),
+              status,
+            },
+          ]);
+          toolCalls.push({
+            toolCallId: tcId,
+            messageId: m?.messageId,
+            name,
+            summary: summary.text.slice(0, 4096),
+            status,
+            timestamp: ts,
+          });
+          if (typeof tc.resultDisplay === "string" && tc.resultDisplay.trim()) {
+            const res = cleanText(tc.resultDisplay);
+            redactedCount += res.redacted;
+            const rm = push(
+              "tool",
+              status === "failed" ? "error" : "result",
+              res.text,
+              ts,
+              model,
+            );
+            toolResults.push({
+              toolCallId: tcId,
+              messageId: rm?.messageId,
+              name,
+              output: res.text,
+              isError: status === "failed",
+              timestamp: ts,
+            });
+          }
+        }
+      }
+      continue;
+    }
+    omittedCount++;
+  }
+  if (!messages.length) return undefined;
+  const firstPrompt = messages.find((m) => m.kind === "prompt");
+  const title =
+    firstPrompt?.content[0]?.type === "text"
+      ? firstPrompt.content[0].text.split(/\r?\n/)[0].slice(0, 100)
+      : "Gemini session " + sid.slice(0, 8);
+  return {
+    sessionId: sid,
+    harness: "gemini",
+    title,
+    project,
+    status: completed ? "completed" : "interrupted",
+    messages,
+    toolCalls,
+    toolResults,
+    terminalHistory: [],
+    redactedCount,
+    omittedCount,
+    discoveredCount,
+  };
+}
+
+export const geminiDiscoveryAdapter: DiscoveryAdapter = {
+  harness: "gemini",
+  list(projectFilter) {
+    const base = join(
+      process.env.GEMINI_HOME || join(homedir(), ".gemini"),
+      "tmp",
+    );
+    const files = [
+      ...walkFiles(base, ".jsonl", 4),
+      ...walkFiles(base, ".json", 4),
+    ].filter((f) => /session-[^\\/]+\.jsonl?$/i.test(f));
+    const out: DiscoveredSession[] = [];
+    for (const file of files) {
+      const loaded = parseGeminiSession(file);
+      if (!loaded) continue;
+      if (!matchesProject(loaded.project, projectFilter)) continue;
+      out.push({
+        sessionId: loaded.sessionId,
+        harness: "gemini",
+        title: loaded.title,
+        project: maskHome(loaded.project),
+        messageCount: loaded.messages.length,
+        lastActivity: loaded.messages.at(-1)?.timestamp ?? now(),
+        status: loaded.status,
+        compatibility: "Strategy C (Full context + MCP)",
+        sourceRef: file,
+      });
+    }
+    return out.sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
+  },
+  load(sessionId, projectFilter) {
+    const base = join(
+      process.env.GEMINI_HOME || join(homedir(), ".gemini"),
+      "tmp",
+    );
+    const files = [
+      ...walkFiles(base, ".jsonl", 4),
+      ...walkFiles(base, ".json", 4),
+    ].filter((f) => /session-[^\\/]+\.jsonl?$/i.test(f));
+    for (const file of files) {
+      const loaded = parseGeminiSession(file);
+      if (
+        loaded &&
+        (loaded.sessionId === sessionId ||
+          loaded.sessionId.startsWith(sessionId)) &&
+        matchesProject(loaded.project, projectFilter)
+      )
+        return loaded;
+    }
+    throw Error("Gemini CLI session not found: " + sessionId);
+  },
+};
+
+// --- GitHub Copilot CLI events.jsonl adapter (strictly allowlisted, read-only) ---
+export function parseCopilotCliEvents(file: string): LoadedSession | undefined {
+  const records = readJsonLines(file);
+  if (!records.length) return undefined;
+  const fallbackTs = statSync(file).mtime.toISOString();
+  let sid = hash(file).slice(0, 16);
+  let project = "";
+  let model: string | undefined;
+  let lastTs = fallbackTs;
+  let completed = false;
+  let redactedCount = 0;
+  let omittedCount = 0;
+  let discoveredCount = 0;
+  const messages: MessageV2[] = [];
+  const toolCalls: ToolCallRecordV2[] = [];
+  const toolResults: ToolResultRecordV2[] = [];
+  const terminalHistory: TerminalRecordV2[] = [];
+  const shellCmds = new Map<
+    string,
+    { cmd: string; ts: string; msgId: string }
+  >();
+  let prevId: string | null = null;
+  let seq = 0;
+
+  const push = (
+    role: RoleV2,
+    kind: MessageV2["kind"],
+    raw: string,
+    ts: string,
+    mName?: string,
+    tcList: MessageV2["toolCalls"] = [],
+    explicitId?: string,
+  ) => {
+    if (!raw || !raw.trim()) return;
+    const c = cleanText(raw);
+    redactedCount += c.redacted;
+    const m = makeMessage({
+      sid,
+      seq: ++seq,
+      id: explicitId,
+      parentId: prevId,
+      timestamp: ts,
+      role,
+      kind,
+      harness: "copilot-cli",
+      text: c.text,
+      model: mName ?? model,
+      sourceSessionId: sid,
+      toolCalls: tcList,
+      redacted: c.redacted,
+    });
+    prevId = m.messageId;
+    messages.push(m);
+    return m;
+  };
+
+  for (const r of records) {
+    if (!r || typeof r !== "object") continue;
+    const d = r.data ?? {};
+    const ts = safeIso(r.timestamp ?? d.startTime, lastTs);
+    lastTs = ts;
+    // Strictly exclude system.message, instruction.update, reasoning fields, permissions, telemetry, hooks.
+    if (r.type === "session.start") {
+      if (typeof d.sessionId === "string") sid = d.sessionId;
+      if (typeof d.selectedModel === "string") model = d.selectedModel;
+      if (typeof (d.context?.gitRoot ?? d.context?.cwd) === "string")
+        project = String(d.context.gitRoot ?? d.context.cwd);
+      continue;
+    }
+    if (r.type === "user.message") {
+      if (typeof d.content === "string" && d.content.trim()) {
+        discoveredCount++;
+        completed = false;
+        push(
+          "user",
+          "prompt",
+          d.content,
+          ts,
+          undefined,
+          [],
+          typeof d.messageId === "string" ? d.messageId : undefined,
+        );
+      }
+      continue;
+    }
+    if (r.type === "assistant.message") {
+      // Strictly ignore reasoningOpaque, reasoningText, encryptedContent, reasoningBlocks!
+      if (
+        d.reasoningText ||
+        d.reasoningOpaque ||
+        d.encryptedContent ||
+        (Array.isArray(d.reasoningBlocks) && d.reasoningBlocks.length)
+      )
+        omittedCount++;
+      const mName = typeof d.model === "string" ? d.model : model;
+      const toolReqs: MessageV2["toolCalls"] = Array.isArray(d.toolRequests)
+        ? d.toolRequests
+            .filter((t: any) => t && typeof t.name === "string")
+            .map((t: any, i: number) => ({
+              toolCallId: String(
+                t.toolCallId ?? t.id ?? `tc_${seq}_${i}`,
+              ).slice(0, 160),
+              name: String(t.name).slice(0, 160),
+              summary: String(t.name).slice(0, 4096),
+              status: "pending" as const,
+            }))
+        : [];
+      if (typeof d.content === "string" && d.content.trim()) {
+        discoveredCount++;
+        push(
+          "assistant",
+          "reply",
+          d.content,
+          ts,
+          mName,
+          toolReqs,
+          typeof d.messageId === "string" ? d.messageId : undefined,
+        );
+      }
+      continue;
+    }
+    if (r.type === "tool.execution_start") {
+      discoveredCount++;
+      const tcId = String(d.toolCallId ?? "tc_" + (toolCalls.length + 1)).slice(
+        0,
+        160,
+      );
+      const name = String(d.toolName ?? "tool").slice(0, 160);
+      const shellCmd =
+        typeof d.shellToolInfo?.command === "string"
+          ? d.shellToolInfo.command
+          : typeof d.arguments?.command === "string"
+            ? d.arguments.command
+            : "";
+      const summary = cleanText(
+        shellCmd ? `${name}: ${shellCmd}` : d.toolTitle || name,
+      );
+      redactedCount += summary.redacted;
+      const m = push("tool", "tool", summary.text, ts, d.model, [
+        {
+          toolCallId: tcId,
+          name,
+          summary: summary.text.slice(0, 4096),
+          status: "pending",
+        },
+      ]);
+      toolCalls.push({
+        toolCallId: tcId,
+        messageId: m?.messageId,
+        name,
+        summary: summary.text.slice(0, 4096),
+        status: "pending",
+        timestamp: ts,
+      });
+      if (shellCmd && m)
+        shellCmds.set(tcId, {
+          cmd: cleanText(shellCmd).text,
+          ts,
+          msgId: m.messageId,
+        });
+      continue;
+    }
+    if (r.type === "tool.execution_complete") {
+      discoveredCount++;
+      const tcId = String(d.toolCallId ?? "").slice(0, 160);
+      const exitCode = Number.isInteger(d.shellExecution?.exitCode)
+        ? Number(d.shellExecution.exitCode)
+        : null;
+      const ok = d.success === true && (exitCode === null || exitCode === 0);
+      const rawOut =
+        typeof d.result === "string"
+          ? d.result
+          : typeof d.result?.content === "string"
+            ? d.result.content
+            : typeof d.shellExecution?.output === "string"
+              ? d.shellExecution.output
+              : "";
+      const out = cleanText(rawOut);
+      redactedCount += out.redacted;
+      if (out.text || exitCode !== null) {
+        const text =
+          out.text ||
+          (exitCode !== null ? `Exit ${exitCode}` : ok ? "ok" : "failed");
+        const rm = push("tool", ok ? "result" : "error", text, ts, d.model);
+        toolResults.push({
+          toolCallId: tcId || "tc_unknown",
+          messageId: rm?.messageId,
+          output: out.text,
+          isError: !ok,
+          exitCode,
+          timestamp: ts,
+        });
+      }
+      const cmdInfo = shellCmds.get(tcId);
+      if (cmdInfo) {
+        shellCmds.delete(tcId);
+        terminalHistory.push({
+          id: "term_" + (terminalHistory.length + 1),
+          messageId: cmdInfo.msgId,
+          command: cmdInfo.cmd.slice(0, 4096),
+          output: out.text,
+          exitCode,
+          timestamp: ts,
+        });
+      }
+      continue;
+    }
+    if (
+      r.type === "assistant.turn_end" ||
+      r.type === "session.shutdown" ||
+      r.type === "session.task_complete"
+    ) {
+      completed = true;
+      continue;
+    }
+    omittedCount++;
+  }
+  if (!messages.length) return undefined;
+  const firstPrompt = messages.find((m) => m.kind === "prompt");
+  const title =
+    firstPrompt?.content[0]?.type === "text"
+      ? firstPrompt.content[0].text.split(/\r?\n/)[0].slice(0, 100)
+      : "Copilot CLI session " + sid.slice(0, 8);
+  return {
+    sessionId: sid,
+    harness: "copilot-cli",
+    title,
+    project,
+    status: completed ? "completed" : "interrupted",
+    messages,
+    toolCalls,
+    toolResults,
+    terminalHistory,
+    redactedCount,
+    omittedCount,
+    discoveredCount,
+  };
+}
+
+export const copilotCliDiscoveryAdapter: DiscoveryAdapter = {
+  harness: "copilot-cli",
+  list(projectFilter) {
+    const base = join(
+      process.env.COPILOT_HOME || join(homedir(), ".copilot"),
+      "session-state",
+    );
+    const out: DiscoveredSession[] = [];
+    for (const file of walkFiles(base, ".jsonl", 2)) {
+      const loaded = parseCopilotCliEvents(file);
+      if (!loaded) continue;
+      if (!matchesProject(loaded.project, projectFilter)) continue;
+      out.push({
+        sessionId: loaded.sessionId,
+        harness: "copilot-cli",
+        title: loaded.title,
+        project: maskHome(loaded.project),
+        messageCount: loaded.messages.length,
+        lastActivity: loaded.messages.at(-1)?.timestamp ?? now(),
+        status: loaded.status,
+        compatibility: "Strategy C (Full context + MCP)",
+        sourceRef: file,
+      });
+    }
+    return out.sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
+  },
+  load(sessionId, projectFilter) {
+    const base = join(
+      process.env.COPILOT_HOME || join(homedir(), ".copilot"),
+      "session-state",
+    );
+    for (const file of walkFiles(base, ".jsonl", 2)) {
+      const loaded = parseCopilotCliEvents(file);
+      if (
+        loaded &&
+        (loaded.sessionId === sessionId ||
+          loaded.sessionId.startsWith(sessionId)) &&
+        matchesProject(loaded.project, projectFilter)
+      )
+        return loaded;
+    }
+    throw Error("Copilot CLI session not found: " + sessionId);
+  },
+};
+
 const registry = new Map<ExtendedHarness, DiscoveryAdapter>([
   ["codex", codexDiscoveryAdapter],
   ["claude", claudeDiscoveryAdapter],
   ["opencode", opencodeDiscoveryAdapter],
   ["copilot", copilotDiscoveryAdapter],
   ["antigravity", antigravityDiscoveryAdapter],
+  ["cursor", cursorDiscoveryAdapter],
+  ["gemini", geminiDiscoveryAdapter],
+  ["copilot-cli", copilotCliDiscoveryAdapter],
 ]);
 
 export function registerDiscoveryAdapter(adapter: DiscoveryAdapter) {

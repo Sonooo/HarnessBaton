@@ -1,6 +1,6 @@
 {
  "name": "harnessbaton",
- "version": "0.2.0",
+ "version": "0.3.0",
  "description": "Offline Git checkpoints and portable coding agent handoffs",
  "type": "module",
  "license": "MIT",
@@ -25,6 +25,9 @@
   "claude-code",
   "opencode",
   "copilot",
+  "copilot-cli",
+  "cursor",
+  "gemini",
   "antigravity",
   "mcp",
   "offline"

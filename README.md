@@ -1,6 +1,6 @@
 # HarnessBaton
 
-Offline Git checkpoints and universal AI coding agent session migration. Move unfinished work across **Codex**, **Claude Code**, **Google Antigravity**, **OpenCode**, and **GitHub Copilot in VS Code** without waiting for a final summary, without a relay server, and without exposing credentials or private reasoning.
+Offline Git checkpoints and universal AI coding agent session migration. Move unfinished work across **Codex**, **Claude Code**, **Google Antigravity**, **OpenCode**, **GitHub Copilot (VS Code & CLI)**, **Cursor**, and **Gemini CLI** without waiting for a final summary, without a relay server, and without exposing credentials or private reasoning.
 
 **Docs & interactive migration builder:** https://sonooo.github.io/HarnessBaton/  
 **npm:** https://www.npmjs.com/package/harnessbaton  
@@ -28,7 +28,7 @@ To install from source instead:
 npm ci
 npm test
 npm pack
-npm install -g ./harnessbaton-0.2.0.tgz
+npm install -g ./harnessbaton-0.3.0.tgz
 ```
 
 ## Quickstart
@@ -59,6 +59,9 @@ agent-session discover --from codex --project .
 agent-session discover --from claude --project .
 agent-session discover --from copilot --project .
 agent-session discover --from opencode --project .
+agent-session discover --from cursor --project .
+agent-session discover --from gemini --project .
+agent-session discover --from copilot-cli --project .
 agent-session discover --interactive
 
 agent-session import --from codex --session <session-id>
@@ -74,10 +77,10 @@ Hidden reasoning, thinking blocks, developer/system prompts, Claude `api-request
 
 ```sh
 # Install new hook configs (never overwrites existing files by default)
-agent-session init --hooks codex,claude,copilot,antigravity --yes
+agent-session init --hooks codex,claude,copilot,antigravity,cursor,gemini,copilot-cli --yes
 
 # Safely merge only HarnessBaton-owned entries into existing JSON hook configs
-agent-session init --hooks claude --merge --yes
+agent-session init --hooks claude,gemini --merge --yes
 
 # Remove only HarnessBaton-owned entries (leaves unrelated hooks untouched)
 agent-session uninstall --yes
@@ -121,7 +124,7 @@ agent-session compatibility
 agent-session compatibility --from codex --to claude
 ```
 
-## Supported Harnesses & Restoration Strategies
+## Supported Harnesses & Restoration Strategies (8 Harnesses · 56 Pairs)
 
 | Harness | Discovery | Hooks | CLI `--launch` | Cross-Provider Strategy |
 | --- | --- | --- | --- | --- |
@@ -130,8 +133,11 @@ agent-session compatibility --from codex --to claude
 | **OpenCode** (CLI & Desktop) | `opencode session list/export` | Export/CLI | Yes | Strategy A (same-harness) / C (cross-provider) |
 | **GitHub Copilot** (VS Code) | `workspaceStorage` + Chat export | `.github/hooks/harnessbaton.json` | Manual IDE | Strategy C — Full context + MCP |
 | **Google Antigravity** (IDE & Desktop) | Manual / hooks | `.agents/hooks.json` | Manual IDE | Strategy C — Full context + MCP |
+| **Cursor** (IDE & CLI) | `~/.cursor/chats` (read-only) | `.cursor/hooks.json` | Manual IDE/CLI | Strategy C — Full context + MCP |
+| **Gemini CLI** | `~/.gemini/tmp/**/chats` (read-only) | `.gemini/settings.json` | Manual CLI | Strategy C — Full context + MCP |
+| **GitHub Copilot CLI** | `~/.copilot/session-state` (read-only) | `.github/hooks/harnessbaton-cli.json` | Manual CLI | Strategy C — Full context + MCP |
 
-Planned extensible adapter slots are registered for **Cursor**, **Gemini CLI**, and **GitHub Copilot CLI**. No harness currently exposes a documented cross-provider native UI import API; HarnessBaton reports `uiVisibleHistory: false` honestly and never modifies private provider databases. See [HARNESS_COMPATIBILITY.md](HARNESS_COMPATIBILITY.md) for all 20 directional pairs and live probe results.
+No harness currently exposes a documented cross-provider native UI import API; HarnessBaton reports `uiVisibleHistory: false` honestly and never modifies private provider databases. See [HARNESS_COMPATIBILITY.md](HARNESS_COMPATIBILITY.md) for all 56 directional pairs and live probe results.
 
 ## MCP Server (21 Default Read-Only Tools) & Agent Skill
 

@@ -37,7 +37,13 @@ import {
   unpackAny,
   upgradeV1ToV2,
 } from "./bundle-v2.js";
-import { discoverSessions, loadDiscoveredSession } from "./discover.js";
+import {
+  discoverSessions,
+  loadDiscoveredSession,
+  parseCopilotCliEvents,
+  parseCursorSession,
+  parseGeminiSession,
+} from "./discover.js";
 import { buildContextIndex } from "./context.js";
 import { runMigration } from "./migrate.js";
 import {
@@ -227,7 +233,7 @@ async function main() {
     let names = v.hooks;
     if (!names && process.stdin.isTTY && !v.yes) {
       names = await ask(
-        "Install local capture hooks for codex, claude, copilot or antigravity? Enter comma-separated names to consent, or press Enter for none. ",
+        "Install local capture hooks for codex, claude, copilot, antigravity, cursor, gemini or copilot-cli? Enter comma-separated names to consent, or press Enter for none. ",
       );
     } else if (names) ensure(v.yes, "Hook installation requires --yes");
     if (names)
@@ -437,6 +443,34 @@ async function main() {
       ensure(v.from, "Specify --from NAME or --auto");
       const fromName = extendedHarness.parse(v.from);
       if (v.input) {
+        if (
+          fromName === "cursor" ||
+          fromName === "gemini" ||
+          fromName === "copilot-cli"
+        ) {
+          const loaded =
+            fromName === "cursor"
+              ? parseCursorSession(v.input, root)
+              : fromName === "gemini"
+                ? parseGeminiSession(v.input)
+                : parseCopilotCliEvents(v.input);
+          ensure(loaded, "No supported public events in " + v.input);
+          log(
+            store.saveV2Session({
+              originHarness: fromName,
+              title: loaded.title,
+              messages: loaded.messages,
+              toolCalls: loaded.toolCalls,
+              toolResults: loaded.toolResults,
+              terminalHistory: loaded.terminalHistory,
+              status: loaded.status,
+              include: v.include,
+              binary: v.binary,
+              reason: `tracked-from-${fromName}`,
+            }),
+          );
+          break;
+        }
         const s = readFileSync(v.input, "utf8");
         const lines = s.split(/\r?\n/).filter(Boolean);
         let saved = 0;
@@ -509,7 +543,43 @@ async function main() {
       break;
     }
     case "capture": {
-      const source = harness.parse(v.from);
+      const extSource = extendedHarness.parse(v.from);
+      if (
+        v.input &&
+        (extSource === "cursor" ||
+          extSource === "gemini" ||
+          extSource === "copilot-cli")
+      ) {
+        const loaded =
+          extSource === "cursor"
+            ? parseCursorSession(v.input, root)
+            : extSource === "gemini"
+              ? parseGeminiSession(v.input)
+              : parseCopilotCliEvents(v.input);
+        ensure(
+          loaded,
+          "No supported public events. Use checkpoint with explicit notes.",
+        );
+        const saved = store.saveV2Session({
+          originHarness: extSource,
+          title: v.prompt || loaded.title,
+          messages: loaded.messages,
+          toolCalls: loaded.toolCalls,
+          toolResults: loaded.toolResults,
+          terminalHistory: loaded.terminalHistory,
+          status: loaded.status,
+          include: v.include,
+          binary: v.binary,
+          reason: `captured-from-${extSource}`,
+        });
+        log({ count: saved.totalMessages, invalid: 0, ...saved });
+        break;
+      }
+      ensure(
+        !["cursor", "gemini", "copilot-cli"].includes(extSource),
+        `Use --input <file> or discover/import --from ${extSource}`,
+      );
+      const source = harness.parse(extSource);
       let session: string | undefined,
         count = 0,
         invalid = 0;
@@ -773,7 +843,7 @@ async function main() {
         let toStr = v.to || "";
         if (!toStr && v.wizard && process.stdin.isTTY) {
           toStr = await ask(
-            "Destination harness (codex, claude, antigravity, copilot, opencode): ",
+            "Destination harness (codex, claude, antigravity, copilot, opencode, cursor, gemini, copilot-cli): ",
           );
         }
         const t = target(toStr);

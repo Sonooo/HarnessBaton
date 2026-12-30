@@ -172,6 +172,18 @@ export function runMigration(params: {
       recommendedActions.push(
         "Open this workspace in VS Code, start a new Copilot Chat, and attach HANDOFF.md / CONTEXT.md (or connect MCP).",
       );
+    else if (to === "cursor")
+      recommendedActions.push(
+        "Open this workspace in Cursor IDE or cursor-agent and ask a fresh chat to review HANDOFF.md and CONTEXT.md (or connect MCP).",
+      );
+    else if (to === "gemini")
+      recommendedActions.push(
+        "Run `gemini` in this workspace and ask a fresh session to review HANDOFF.md and CONTEXT.md (or connect MCP).",
+      );
+    else if (to === "copilot-cli")
+      recommendedActions.push(
+        "Run `copilot` in this workspace and ask a fresh session to review HANDOFF.md and CONTEXT.md (or connect MCP).",
+      );
     else if (to === "opencode")
       recommendedActions.push(
         "Run with --launch or execute `opencode run --file HANDOFF.md` to start the continuation.",

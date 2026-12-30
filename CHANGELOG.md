@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+
+- Promoted **Cursor IDE & CLI** (`cursor`), **Gemini CLI** (`gemini`), and **GitHub Copilot CLI** (`copilot-cli`) from planned slots to fully supported harnesses (8 total harnesses, **56 directional migration pairs**):
+  - Added read-only allowlisted discovery loaders in `src/discover.ts` (`~/.cursor/chats`, `~/.gemini/tmp/**/chats/session-*.jsonl`, and `~/.copilot/session-state/**/events.jsonl` excluding `system.message`, `instruction.update`, reasoning/encrypted fields, permissions, telemetry, and thoughts).
+  - Added reversible hook install/merge/uninstall support for `.cursor/hooks.json`, `.gemini/settings.json`, and `.github/hooks/harnessbaton-cli.json`, plus `cursor`/`gemini`/`copilot-cli` file capture (`capture --from --input`, `track --input`).
+  - Added `cursor-agent` / `Cursor.app` / `Cursor.exe`, `gemini`, and `copilot` detection in `doctor` and updated `checkOrigin` to accept `workspace_roots`.
+  - Updated `docs/` site, 56-pair compatibility matrix, `README.md`, and `HARNESS_COMPATIBILITY.md`.
+  - Preserved full `harnessbaton/1` and `harnessbaton/2` backward compatibility (`schema/*.v1.json` unchanged).
+
 ## 0.2.0 — 2026-12-30
 
 - Added GitHub Pages documentation site (`docs/` + `.github/workflows/pages.yml`) with interactive Migration Command Builder, 20-pair compatibility matrix, searchable CLI/MCP references, and harness playbooks.

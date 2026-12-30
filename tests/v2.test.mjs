@@ -338,9 +338,9 @@ test("discovery adapters read allowlisted fields and block private provider data
   }
 });
 
-test("all 20 directional harness pairs have honest strategies and 6-hop migration keeps continuity", () => {
+test("all 56 directional harness pairs have honest strategies and 8-harness migration keeps continuity", () => {
   const matrix = compatibilityMatrix();
-  assert.equal(matrix.length, 20);
+  assert.equal(matrix.length, 56);
   for (const from of PRIMARY_HARNESSES) {
     for (const to of PRIMARY_HARNESSES) {
       if (from === to) continue;
@@ -357,7 +357,7 @@ test("all 20 directional harness pairs have honest strategies and 6-hop migratio
       .strategy,
     "A",
   );
-  // 6-hop chain: Codex -> Claude -> Antigravity -> OpenCode -> Copilot -> Codex.
+  // 8-harness chain: Codex -> Claude -> Antigravity -> OpenCode -> Copilot -> Cursor -> Gemini -> Copilot CLI -> Codex.
   const { src, env, run, put, clean } = setup();
   const prevHome = process.env.HARNESSBATON_HOME;
   try {
@@ -392,6 +392,9 @@ test("all 20 directional harness pairs have honest strategies and 6-hop migratio
       "antigravity",
       "opencode",
       "copilot",
+      "cursor",
+      "gemini",
+      "copilot-cli",
       "codex",
     ]) {
       const preview = run(src, [
@@ -412,11 +415,8 @@ test("all 20 directional harness pairs have honest strategies and 6-hop migratio
     const store = new Store(realpathSync.native(src));
     const s = store.getSession();
     assert(s);
-    assert(s.harnessesUsed.includes("codex"));
-    assert(s.harnessesUsed.includes("claude"));
-    assert(s.harnessesUsed.includes("antigravity"));
-    assert(s.harnessesUsed.includes("opencode"));
-    assert(s.harnessesUsed.includes("copilot"));
+    for (const h of PRIMARY_HARNESSES)
+      assert(s.harnessesUsed.includes(h), `missing ${h} in harnessesUsed`);
     // FTS5 search finds early code and rejects duplicate lock.
     const hits = store.searchMessages(s.sessionId, "HB-HOP-5512");
     assert.equal(hits.length, 1);
@@ -557,6 +557,200 @@ test("CLI compatibility, inspect, history, and restore --full --dry-run work end
     assert.equal(insp.stats.messages, 1);
     assert.match(run(src, ["restore", "--full", "--dry-run"]), /Checks passed/);
   } finally {
+    clean();
+  }
+});
+
+test("cursor, gemini, and copilot-cli discovery, redaction, and hook merge lifecycle work end to end", () => {
+  const { src, dir, run, put, clean } = setup();
+  const prevCursor = process.env.CURSOR_HOME;
+  const prevGemini = process.env.GEMINI_HOME;
+  const prevCopilot = process.env.COPILOT_HOME;
+  try {
+    // Cursor chat fixture
+    const cursorDir = join(dir, "cursor-home", "chats", "demo");
+    mkdirSync(cursorDir, { recursive: true });
+    writeFileSync(
+      join(cursorDir, "chat.jsonl"),
+      [
+        {
+          session_id: "cur-1",
+          cwd: src,
+          hook_event_name: "beforeSubmitPrompt",
+          prompt: "Fix Cursor bug HB-CUR-101\napi_key=secretvalue",
+        },
+        {
+          session_id: "cur-1",
+          role: "system",
+          content: "HIDDEN_CURSOR_SYSTEM",
+        },
+        {
+          session_id: "cur-1",
+          hook_event_name: "afterShellExecution",
+          command: "npm test",
+          output: "1 failing",
+          exit_code: 1,
+        },
+        {
+          session_id: "cur-1",
+          hook_event_name: "stop",
+          last_assistant_message: "Done checking Cursor",
+          status: "completed",
+        },
+      ]
+        .map((x) => JSON.stringify(x))
+        .join("\n"),
+    );
+    process.env.CURSOR_HOME = join(dir, "cursor-home");
+
+    // Gemini CLI session fixture
+    const geminiDir = join(dir, "gemini-home", "tmp", "hash123", "chats");
+    mkdirSync(geminiDir, { recursive: true });
+    writeFileSync(
+      join(geminiDir, "session-gem-1.jsonl"),
+      [
+        { type: "session_metadata", sessionId: "gem-1", cwd: src },
+        { type: "user", content: "Solve Gemini task HB-GEM-202" },
+        {
+          type: "gemini",
+          model: "gemini-pro",
+          thoughts: ["HIDDEN_GEMINI_THOUGHT"],
+          content: [
+            { thought: true, text: "HIDDEN_PART" },
+            { text: "Visible Gemini reply" },
+          ],
+          toolCalls: [
+            {
+              id: "g-tc-1",
+              name: "run_shell_command",
+              args: { command: "pytest" },
+              status: "error",
+              resultDisplay: "1 failed",
+            },
+          ],
+        },
+      ]
+        .map((x) => JSON.stringify(x))
+        .join("\n"),
+    );
+    process.env.GEMINI_HOME = join(dir, "gemini-home");
+
+    // Copilot CLI events.jsonl fixture
+    const copilotDir = join(dir, "copilot-home", "session-state", "cop-1");
+    mkdirSync(copilotDir, { recursive: true });
+    writeFileSync(
+      join(copilotDir, "events.jsonl"),
+      [
+        {
+          type: "session.start",
+          timestamp: "2026-01-01T10:00:00Z",
+          data: {
+            sessionId: "cop-1",
+            selectedModel: "gpt-5",
+            context: { gitRoot: src, cwd: src },
+          },
+        },
+        {
+          type: "system.message",
+          data: { role: "system", content: "HIDDEN_COPILOT_SYS" },
+        },
+        {
+          type: "instruction.update",
+          data: { content: "HIDDEN_COPILOT_INST" },
+        },
+        {
+          type: "user.message",
+          data: { messageId: "cm-1", content: "Fix CLI HB-COP-303" },
+        },
+        {
+          type: "assistant.message",
+          data: {
+            messageId: "cm-2",
+            content: "Running tests now",
+            reasoningText: "HIDDEN_COPILOT_REASON",
+            encryptedContent: "HIDDEN_ENC",
+            toolRequests: [{ toolCallId: "ct-1", name: "powershell" }],
+          },
+        },
+        {
+          type: "tool.execution_start",
+          data: {
+            toolCallId: "ct-1",
+            toolName: "powershell",
+            shellToolInfo: { command: "node check.cjs" },
+          },
+        },
+        {
+          type: "tool.execution_complete",
+          data: {
+            toolCallId: "ct-1",
+            success: false,
+            shellExecution: { exitCode: 1, output: "AssertionError" },
+          },
+        },
+        { type: "assistant.turn_end", data: { turnId: "t1" } },
+      ]
+        .map((x) => JSON.stringify(x))
+        .join("\n"),
+    );
+    process.env.COPILOT_HOME = join(dir, "copilot-home");
+
+    const cur = loadDiscoveredSession("cursor", "cur-1", src);
+    assert(JSON.stringify(cur).includes("HB-CUR-101"));
+    assert(!JSON.stringify(cur).includes("HIDDEN_CURSOR_SYSTEM"));
+    assert(!JSON.stringify(cur).includes("secretvalue"));
+    assert.equal(cur.terminalHistory[0].exitCode, 1);
+
+    const gem = loadDiscoveredSession("gemini", "gem-1", src);
+    assert(JSON.stringify(gem).includes("HB-GEM-202"));
+    assert(JSON.stringify(gem).includes("Visible Gemini reply"));
+    assert(!JSON.stringify(gem).includes("HIDDEN_GEMINI_THOUGHT"));
+    assert(!JSON.stringify(gem).includes("HIDDEN_PART"));
+    assert.equal(gem.toolCalls.length, 1);
+
+    const cop = loadDiscoveredSession("copilot-cli", "cop-1", src);
+    assert(JSON.stringify(cop).includes("HB-COP-303"));
+    assert(!JSON.stringify(cop).includes("HIDDEN_COPILOT_SYS"));
+    assert(!JSON.stringify(cop).includes("HIDDEN_COPILOT_INST"));
+    assert(!JSON.stringify(cop).includes("HIDDEN_COPILOT_REASON"));
+    assert(!JSON.stringify(cop).includes("HIDDEN_ENC"));
+    assert.equal(cop.terminalHistory[0].exitCode, 1);
+    assert.equal(cop.status, "completed");
+
+    // Reversible hook merge for cursor, gemini, and copilot-cli.
+    mkdirSync(join(src, ".gemini"), { recursive: true });
+    put(
+      ".gemini/settings.json",
+      JSON.stringify({ general: { vimMode: true } }, null, 2),
+    );
+    run(src, [
+      "init",
+      "--hooks",
+      "cursor,gemini,copilot-cli",
+      "--merge",
+      "--yes",
+    ]);
+    assert(existsSync(join(src, ".cursor/hooks.json")));
+    assert(existsSync(join(src, ".github/hooks/harnessbaton-cli.json")));
+    const gemCfg = JSON.parse(
+      readFileSync(join(src, ".gemini/settings.json"), "utf8"),
+    );
+    assert.equal(gemCfg.general.vimMode, true);
+    assert(gemCfg.hooks.BeforeAgent.length === 1);
+    run(src, ["uninstall", "--yes"]);
+    assert(!existsSync(join(src, ".cursor/hooks.json")));
+    assert(!existsSync(join(src, ".github/hooks/harnessbaton-cli.json")));
+    const gemAfter = JSON.parse(
+      readFileSync(join(src, ".gemini/settings.json"), "utf8"),
+    );
+    assert.deepEqual(gemAfter, { general: { vimMode: true } });
+  } finally {
+    if (prevCursor === undefined) delete process.env.CURSOR_HOME;
+    else process.env.CURSOR_HOME = prevCursor;
+    if (prevGemini === undefined) delete process.env.GEMINI_HOME;
+    else process.env.GEMINI_HOME = prevGemini;
+    if (prevCopilot === undefined) delete process.env.COPILOT_HOME;
+    else process.env.COPILOT_HOME = prevCopilot;
     clean();
   }
 });
