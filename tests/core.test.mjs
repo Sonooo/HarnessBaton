@@ -388,6 +388,94 @@ test("explicit launch uses a fixed prompt and never replays evidence", () => {
       readFileSync(join(src, "HANDOFF.md"), "utf8"),
       /never-send-in-argv/,
     );
+    // Repeated output/launch refuses overwrite without --replace, succeeds with --replace.
+    run(
+      src,
+      ["switch", "--to", "codex", "--id", id, "--yes", "--launch"],
+      "",
+      false,
+    );
+    run(src, [
+      "switch",
+      "--to",
+      "codex",
+      "--id",
+      id,
+      "--yes",
+      "--launch",
+      "--replace",
+    ]);
+    // OpenCode launch passes run --file HANDOFF.md <fixed prompt>.
+    const ocScript = join(
+      bin,
+      "node_modules",
+      "opencode-ai",
+      "bin",
+      "opencode.js",
+    );
+    mkdirSync(resolve(ocScript, ".."), { recursive: true });
+    writeFileSync(
+      ocScript,
+      "require('node:fs').writeFileSync('oc-observed.json',JSON.stringify(process.argv.slice(2)))",
+      { mode: 0o755 },
+    );
+    const ocFake = join(bin, "opencode");
+    if (process.platform === "win32")
+      writeFileSync(ocFake + ".cmd", "exit /b 1");
+    else
+      writeFileSync(
+        ocFake,
+        "#!" + process.execPath + "\n" + readFileSync(ocScript, "utf8"),
+        { mode: 0o755 },
+      );
+    run(src, [
+      "switch",
+      "--to",
+      "opencode",
+      "--id",
+      id,
+      "--yes",
+      "--launch",
+      "--replace",
+    ]);
+    const ocArgs = JSON.parse(
+      readFileSync(join(src, "oc-observed.json"), "utf8"),
+    );
+    assert.deepEqual(ocArgs.slice(0, 3), ["run", "--file", "HANDOFF.md"]);
+    assert(!ocArgs[3].includes("never-send-in-argv"));
+  } finally {
+    clean();
+  }
+});
+test("capture --batch saves multiple JSONL records in one checkpoint", () => {
+  const { src, run, clean } = setup();
+  try {
+    const stream = [
+      {
+        type: "item.completed",
+        item: { type: "agent_message", text: "step 1" },
+      },
+      {
+        type: "item.completed",
+        item: { type: "agent_message", text: "step 2" },
+      },
+      { type: "turn.completed" },
+    ]
+      .map((x) => JSON.stringify(x))
+      .join("\n");
+    const res = JSON.parse(
+      run(
+        src,
+        ["capture", "--from", "codex", "--prompt", "Start", "--batch"],
+        stream,
+      ),
+    );
+    assert.equal(res.batched, true);
+    assert.equal(res.count, 4);
+    const list = JSON.parse(run(src, ["list"]));
+    assert.equal(list.length, 1);
+    assert.equal(list[0].events, 4);
+    assert.equal(list[0].incomplete, false);
   } finally {
     clean();
   }

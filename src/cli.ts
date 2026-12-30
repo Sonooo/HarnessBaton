@@ -3,7 +3,13 @@ import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 import { createInterface } from "node:readline";
 import { createInterface as prompt } from "node:readline/promises";
-import { readFileSync, writeFileSync, statSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  statSync,
+  lstatSync,
+  createReadStream,
+} from "node:fs";
 import { resolve } from "node:path";
 import { Store } from "./store.js";
 import {
@@ -23,15 +29,22 @@ const str = { type: "string" } as const,
   flag = { type: "boolean" } as const;
 const log = (v: unknown) =>
   console.log(typeof v === "string" ? v : JSON.stringify(v, null, 2));
-const write = (path: string, b: Buffer | string) =>
+const write = (path: string, b: Buffer | string, replace = false) => {
+  if (replace) {
+    const st = lstatSync(path, { throwIfNoEntry: false });
+    ensure(!st || st.isFile(), "Refusing to replace symlink or non-file");
+    writeFileSync(path, b, { flag: "w", mode: 0o600 });
+    return;
+  }
   writeFileSync(path, b, { flag: "wx", mode: 0o600 });
+};
 function read(path: string) {
   const s = statSync(path);
   ensure(s.isFile() && s.size <= limit, "Expected a regular file up to 24 MiB");
   return readFileSync(path);
 }
 const help =
-  "agent-session doctor | init [--hooks codex,claude --yes] | uninstall --yes | list | status | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] | switch --to NAME [--output HANDOFF.md --yes | --launch --id UUID --yes] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
+  "agent-session doctor | init [--hooks codex,claude --yes] | uninstall --yes | list | status | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--output HANDOFF.md --yes [--replace] | --launch --id UUID --yes [--replace]] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
 async function main() {
   const {
     positionals: [cmd, arg],
@@ -43,6 +56,8 @@ async function main() {
       yes: flag,
       new: flag,
       binary: flag,
+      batch: flag,
+      replace: flag,
       launch: flag,
       apply: flag,
       "dry-run": flag,
@@ -170,15 +185,21 @@ async function main() {
         invalid = 0;
       let lastReply: string | undefined;
       const commands = new Map<string, string>();
-      if (v.prompt) {
-        store.save(
-          parse({ kind: "prompt", text: v.prompt }, "manual"),
-          v.include,
-          v.binary,
-          !!v.new,
-        );
-        count++;
-      }
+      const batched: Event[] = [];
+      const flush = (events: Event[]) => {
+        if (!events.length) return;
+        if (v.batch) {
+          ensure(
+            batched.length + events.length <= 10000,
+            "Too many events in one batch",
+          );
+          batched.push(...events);
+        } else {
+          store.save(events, v.include, v.binary, v.new && !count);
+        }
+        count += events.length;
+      };
+      if (v.prompt) flush(parse({ kind: "prompt", text: v.prompt }, "manual"));
       function consume(r: any) {
         if (r?.type === "thread.started" && typeof r.thread_id === "string")
           session = r.thread_id;
@@ -195,13 +216,14 @@ async function main() {
           else if (r?.type === "result" || r?.type === "user")
             lastReply = undefined;
         }
-        if (events.length) {
-          store.save(events, v.include, v.binary, v.new && !count);
-          count += events.length;
-        }
+        flush(events);
       }
       function line(s: string) {
         if (!s.trim()) return;
+        if (s.length > 4 * 1024 * 1024) {
+          invalid++;
+          return;
+        }
         let r;
         try {
           r = JSON.parse(s);
@@ -212,18 +234,30 @@ async function main() {
         consume(r);
       }
       if (v.input) {
-        const s = read(v.input).toString();
-        let r;
-        try {
-          r = JSON.parse(s);
-        } catch {}
-        if (r) consume(r);
-        else s.split(/\r?\n/).forEach(line);
+        const st = statSync(v.input);
+        ensure(st.isFile(), "Expected a regular file");
+        let parsedSingle = false;
+        if (st.size <= limit) {
+          const s = readFileSync(v.input).toString();
+          let r;
+          try {
+            r = JSON.parse(s);
+          } catch {}
+          if (r) {
+            consume(r);
+            parsedSingle = true;
+          } else s.split(/\r?\n/).forEach(line);
+        }
+        if (!parsedSingle && st.size > limit)
+          for await (const s of createInterface({
+            input: createReadStream(v.input, { encoding: "utf8" }),
+          }))
+            line(s);
       } else
         for await (const s of createInterface({ input: process.stdin }))
           line(s);
       if (invalid)
-        store.save(
+        flush(
           parse(
             {
               kind: "error",
@@ -231,15 +265,14 @@ async function main() {
             },
             "manual",
           ),
-          v.include,
-          v.binary,
-          v.new && !count,
         );
+      if (v.batch && batched.length)
+        store.save(batched, v.include, v.binary, !!v.new);
       ensure(
         count || invalid,
         "No supported public events. Use checkpoint with explicit notes.",
       );
-      log({ count, invalid });
+      log({ count, invalid, ...(v.batch ? { batched: true } : {}) });
       break;
     }
     case "export":
@@ -297,7 +330,7 @@ async function main() {
           "Launch requires --id, --yes, matching base and unlocked workspace without --output or --dry-run",
         );
         const spec = launchSpec(t, root);
-        write(resolve(root, "HANDOFF.md"), handoff);
+        write(resolve(root, "HANDOFF.md"), handoff, !!v.replace);
         const result = spawnSync(spec.command, spec.args, {
           cwd: root,
           stdio: "inherit",
@@ -310,7 +343,7 @@ async function main() {
       }
       if (v.output) {
         ensure(v.yes && !st.indexLock, "Requires --yes and unlocked index");
-        write(v.output, handoff);
+        write(v.output, handoff, !!v.replace);
       }
       break;
     }
