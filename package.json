@@ -34,8 +34,13 @@
   "skills",
   "schema",
   "examples/session.zip",
+  "examples/session.v2.zip",
   "SECURITY.md",
   "BRD.md",
+  "ARCHITECTURE.md",
+  "SESSION_FORMAT_V2.md",
+  "HARNESS_COMPATIBILITY.md",
+  "MIGRATION_GUIDE.md",
   "CHANGELOG.md"
  ],
  "engines": {

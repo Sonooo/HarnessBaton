@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## Unreleased (target 0.2.0)
+
+- Added **Universal Full Chat Session Migration and Restoration Engine** (`harnessbaton/2`) while preserving full backward compatibility with `harnessbaton/1` bundles and CLI commands:
+  - Normalized v2 schemas (`schema/message.v2.json`, `schema/session.v2.json`, `schema/manifest.v2.json`), `examples/session.v2.zip`, and `unpackAny` auto-detection.
+  - Optional encrypted bundle envelope `harnessbaton-enc/1` (`scrypt` + `aes-256-gcm`, `--encrypt --passphrase-env VAR`).
+  - SQLite schema v2 migration (`PRAGMA user_version=2`) with **SQLite FTS5** full-text search, content-hash deduplication, tool/terminal history, session lineage, migration reports, and PID/TTL session locking.
+  - Extensible harness capability registry (`src/registry.ts`) covering all 5 current harnesses (20 directional pairs) plus planned adapter slots (`cursor`, `gemini`, `copilot-cli`).
+  - Read-only historical session discovery adapters (`src/discover.ts`) for Codex rollouts, Claude Code JSONL (excluding `api-request-route` credentials and thinking blocks), OpenCode official CLI, and VS Code Copilot `workspaceStorage`.
+  - Deterministic local context window engine (`src/context.ts`) with token budgeting, ~2k-token chunks, extractive summaries, `CONTEXT.md` + enhanced `HANDOFF.md`, and FTS5 related-context retrieval.
+  - New CLI commands: `discover`, `history`, `inspect`, `compatibility`, `track`, `sync`, `migrate`, `resume`, `switch --full / --wizard`, `export --full / --encrypt`, `import --from / --session`, `restore --full`.
+  - Expanded MCP server to 22+ tools with pagination, token budgets, project isolation, opt-in `--allow-discover`, and preserved one-shot write grants.
+  - Updated `skills/handoff/SKILL.md`, `BRD.md`, `SECURITY.md`, `README.md`, and added `ARCHITECTURE.md`, `SESSION_FORMAT_V2.md`, `HARNESS_COMPATIBILITY.md`, and `MIGRATION_GUIDE.md`.
 
 - Canonicalized hook origin and launch target paths with `realpathSync.native` so Windows 8.3 short paths and path-casing differences match the enrolled repository root.
 - Added npm package metadata (`repository`, `homepage`, `bugs`, `keywords`) and a `harnessbaton` bin alias alongside `agent-session`.

@@ -60,7 +60,7 @@ export function target(s: string): Target {
   ensure(Object.hasOwn(adapters, s), "Unknown target");
   return s as Target;
 }
-function findBinary(t: Target) {
+export function findBinary(t: Target) {
   const { bin } = adapters[t];
   const path = (process.env.PATH || "")
     .split(delimiter)

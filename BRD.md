@@ -26,4 +26,15 @@ Each enrolled checkout has a separate database. The latest checkpoint is the def
 
 The baseline for all five adapters is an inspectable handoff. Codex and Claude additionally support explicit CLI startup. OpenCode, Antigravity and Copilot use manual context delivery. Native imports remain gated on a documented isolated import contract. No private session database is modified.
 
-A successful release candidate must pass the local interruption, recovery, retention, hook ownership, adversarial archive, MCP grant and npm installation tests. Hosted cross-platform CI and live provider compatibility are separate verification steps. Native support for additional harnesses, richer semantic extraction and encrypted storage can follow without changing the offline CLI contract.
+## Universal v2 Migration Engine
+
+HarnessBaton v2 extends the offline MVP with a Universal Full Chat Session Migration and Restoration Engine:
+
+- **Normalized conversation schema (`harnessbaton/2`)**: Preserves full ordered messages, parent-child links, roles, timestamps, tool calls/results, terminal exit codes, extractive context chunks, session lineage, redaction counts, and SHA-256 `checksums.json` (`SESSION_FORMAT_V2.md`).
+- **Local SQLite v2 + FTS5**: Auto-migrates v1 databases (`user_version < 2`), deduplicates messages by content hash, indexes full transcripts with SQLite FTS5, stores migration reports, and uses PID/TTL session locking.
+- **Read-only historical discovery**: Explicit opt-in adapters for Codex rollouts (`~/.codex/sessions`), Claude Code JSONL (`~/.claude/projects`), OpenCode official CLI (`opencode session list/export`), and VS Code Copilot `workspaceStorage` (with extensible registration slots for Cursor, Gemini CLI, and GitHub Copilot CLI). Never mutates original provider databases or reads hidden reasoning/credentials.
+- **Capability-based restoration (Strategies A–D)**: Honestly distinguishes native same-harness restoration (Strategy A, OpenCode export only) from cross-provider Full context + MCP continuation (Strategy C) and portable Markdown fallback (Strategy D).
+- **Optional encryption**: `harnessbaton-enc/1` wraps v2 archives with `scrypt` + `aes-256-gcm` using an environment-variable passphrase.
+- **Expanded MCP server**: 22+ read-only retrieval/search/lineage/migration tools with pagination, token budgets, project isolation, opt-in `--allow-discover`, and one-shot `--allow-save` / `--allow-export`.
+
+Hosted sync, SaaS dashboards, provider quota management, unauthorized native database writes, and command replay remain explicitly out of scope.

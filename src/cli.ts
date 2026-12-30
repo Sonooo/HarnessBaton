@@ -23,8 +23,29 @@ import {
   checkOrigin,
 } from "./adapters.js";
 import { rootOf, status, recover } from "./git.js";
-import { ensure, harness, type Event } from "./model.js";
+import {
+  ensure,
+  extendedHarness,
+  harness,
+  type Event,
+  type ExtendedHarness,
+} from "./model.js";
 import { limit, pack, unpack, project, renderHandoff } from "./bundle.js";
+import {
+  createBundleV2FromStore,
+  packV2,
+  unpackAny,
+  upgradeV1ToV2,
+} from "./bundle-v2.js";
+import { discoverSessions, loadDiscoveredSession } from "./discover.js";
+import { buildContextIndex } from "./context.js";
+import { runMigration } from "./migrate.js";
+import {
+  compatibilityMatrix,
+  harnessRegistry,
+  PRIMARY_HARNESSES,
+} from "./registry.js";
+
 const str = { type: "string" } as const,
   flag = { type: "boolean" } as const;
 const log = (v: unknown) =>
@@ -38,13 +59,42 @@ const write = (path: string, b: Buffer | string, replace = false) => {
   }
   writeFileSync(path, b, { flag: "wx", mode: 0o600 });
 };
-function read(path: string) {
-  const s = statSync(path);
-  ensure(s.isFile() && s.size <= limit, "Expected a regular file up to 24 MiB");
-  return readFileSync(path);
-}
 const help =
-  "agent-session doctor | init [--hooks codex,claude [--merge] --yes] | uninstall --yes | list | status | show [--id UUID] [--max-events N] | diff [--id UUID] | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--max-events N] [--output HANDOFF.md --yes [--replace] | --launch --id UUID --yes [--replace]] | export --output session.zip | import session.zip | restore [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp";
+  "agent-session doctor | init [--hooks codex,claude [--merge] --yes] | uninstall --yes | list | status | show [--id UUID] [--max-events N] | diff [--id UUID] | discover [--from NAME] [--project path] [--query text] [--interactive] | history [--project path] [--query text] | inspect SESSION_ID | compatibility [--from NAME] [--to NAME] | track [--from NAME | --auto] [--input file] [--batch] | checkpoint [--new] [--task text] [--include path] [--binary] | capture --from NAME [--input file] [--batch] | switch --to NAME [--full] [--budget N] [--max-events N] [--output HANDOFF.md --yes [--replace] | --launch [--id UUID] --yes [--replace]] [--wizard] | migrate [--from NAME] --to NAME [--session ID | --latest] [--budget N] [--dry-run] [--launch] [--replace] [--yes] | resume [--latest | --session ID] [--to NAME] [--launch] [--yes] | sync [--from NAME] [--session ID] | export [--full] [--encrypt] [--passphrase-env VAR] --output session.zip | import [session.zip | --from NAME --session ID] [--passphrase-env VAR] | restore [--full] [--worktree path] [--dry-run | --apply --yes] | delete LOCAL_ID --yes | mcp [--allow-save] [--allow-export path] [--allow-discover]";
+
+async function ask(question: string) {
+  const rl = prompt({ input: process.stdin, output: process.stdout });
+  try {
+    return (await rl.question(question)).trim();
+  } finally {
+    rl.close();
+  }
+}
+
+function readPassphrase(envVar?: string): string | undefined {
+  if (!envVar) return undefined;
+  ensure(/^[A-Z_][A-Z0-9_]*$/i.test(envVar), "Invalid passphrase env var name");
+  const val = process.env[envVar];
+  ensure(val && val.length >= 1, `Environment variable ${envVar} is empty`);
+  return val;
+}
+
+function formatTable(
+  rows: Array<{
+    sessionId: string;
+    title: string;
+    harness: string;
+    project: string;
+    messages: number;
+    lastActivity: string;
+    status: string;
+    compatibility: string;
+  }>,
+) {
+  if (!rows.length) return "No matching sessions found.";
+  return JSON.stringify(rows, null, 2);
+}
+
 async function main() {
   const {
     positionals: [cmd, arg],
@@ -62,12 +112,24 @@ async function main() {
       launch: flag,
       apply: flag,
       "dry-run": flag,
+      full: flag,
+      auto: flag,
+      latest: flag,
+      interactive: flag,
+      wizard: flag,
+      encrypt: flag,
       "allow-save": flag,
+      "allow-discover": flag,
       "allow-export": str,
+      "passphrase-env": str,
       worktree: str,
       hooks: str,
       from: str,
       to: str,
+      session: str,
+      project: str,
+      query: str,
+      budget: str,
       input: str,
       output: str,
       id: str,
@@ -91,18 +153,72 @@ async function main() {
   }
   const doctor = () => Object.keys(adapters).map((k) => detect(target(k)));
   if (cmd === "doctor") {
-    let project;
+    let proj;
     try {
-      project = rootOf();
+      proj = rootOf();
     } catch {}
     log({
       node: process.version,
       ...checkEnvironment(),
-      project,
+      project: proj,
       harnesses: doctor(),
     });
     return;
   }
+  if (cmd === "compatibility") {
+    const fromF = v.from ? extendedHarness.parse(v.from) : undefined;
+    const toF = v.to ? extendedHarness.parse(v.to) : undefined;
+    log({
+      matrix: compatibilityMatrix(fromF, toF),
+      plannedHarnesses: Object.values(harnessRegistry)
+        .filter((h) => h.status === "planned")
+        .map((h) => ({ id: h.id, name: h.name, notes: h.discovery.notes })),
+    });
+    return;
+  }
+  if (cmd === "discover") {
+    const fromF = v.from ? extendedHarness.parse(v.from) : undefined;
+    const proj = v.project ? resolve(v.project) : undefined;
+    const rows = discoverSessions({
+      from: fromF,
+      project: proj,
+      query: v.query,
+    });
+    if (v.interactive && process.stdin.isTTY && rows.length) {
+      rows.forEach((r, idx) =>
+        log(
+          `${idx + 1}. [${r.harness}] ${r.sessionId} | ${r.title} | ${r.messageCount} msgs | ${r.status} | ${r.lastActivity}`,
+        ),
+      );
+      const ans = await ask(
+        "Enter number to print import command (or press Enter to exit): ",
+      );
+      const idx = Number(ans) - 1;
+      if (Number.isInteger(idx) && rows[idx]) {
+        const chosen = rows[idx];
+        log(
+          `agent-session import --from ${chosen.harness} --session ${chosen.sessionId}`,
+        );
+      }
+      return;
+    }
+    log(
+      formatTable(
+        rows.map((r) => ({
+          sessionId: r.sessionId,
+          title: r.title,
+          harness: r.harness,
+          project: r.project,
+          messages: r.messageCount,
+          lastActivity: r.lastActivity,
+          status: r.status,
+          compatibility: r.compatibility,
+        })),
+      ),
+    );
+    return;
+  }
+
   const root = rootOf();
   if (cmd === "init") {
     const info = doctor();
@@ -110,14 +226,9 @@ async function main() {
     const store = new Store(root, true);
     let names = v.hooks;
     if (!names && process.stdin.isTTY && !v.yes) {
-      const rl = prompt({ input: process.stdin, output: process.stdout });
-      try {
-        names = await rl.question(
-          "Install local capture hooks for codex, claude, copilot or antigravity? Enter comma-separated names to consent, or press Enter for none. ",
-        );
-      } finally {
-        rl.close();
-      }
+      names = await ask(
+        "Install local capture hooks for codex, claude, copilot or antigravity? Enter comma-separated names to consent, or press Enter for none. ",
+      );
     } else if (names) ensure(v.yes, "Hook installation requires --yes");
     if (names)
       for (const name of names.split(",")) {
@@ -130,8 +241,39 @@ async function main() {
     );
     return;
   }
+
   const store = new Store(root);
   const get = () => store.get(v.id);
+
+  const importDiscovered = (
+    fromName: ExtendedHarness,
+    sessionId: string,
+    include?: string[],
+    binary = false,
+  ) => {
+    const loaded = loadDiscoveredSession(fromName, sessionId, root);
+    const saved = store.saveV2Session({
+      originHarness: loaded.harness,
+      title: loaded.title,
+      messages: loaded.messages,
+      toolCalls: loaded.toolCalls,
+      toolResults: loaded.toolResults,
+      terminalHistory: loaded.terminalHistory,
+      status: loaded.status,
+      include,
+      binary,
+      reason: `imported-from-${loaded.harness}`,
+    });
+    return {
+      ...saved,
+      sourceHarness: loaded.harness,
+      sourceSessionId: loaded.sessionId,
+      discoveredMessages: loaded.discoveredCount,
+      redactedCount: loaded.redactedCount,
+      omittedCount: loaded.omittedCount,
+    };
+  };
+
   switch (cmd) {
     case "uninstall": {
       ensure(v.yes, "Requires --yes");
@@ -151,6 +293,55 @@ async function main() {
     case "list":
       log(store.list());
       break;
+    case "history": {
+      const proj = v.project ? resolve(v.project) : root;
+      const local = store.listSessions({ query: v.query }).map((s) => ({
+        sessionId: s.sessionId,
+        title: s.title,
+        harness: s.harnessesUsed.join(","),
+        project: proj,
+        messages: s.messageCount,
+        lastActivity: s.updated,
+        status: s.status,
+        compatibility: "Stored in HarnessBaton v2 (FTS5 + MCP ready)",
+      }));
+      log(formatTable(local));
+      break;
+    }
+    case "inspect": {
+      const targetId = arg ?? v.session ?? v.id;
+      ensure(targetId, "Specify a session or checkpoint ID");
+      const sid = store.resolveSessionId(targetId);
+      const session = store.getSession(sid)!;
+      const msgs = store.getMessages(sid, { limit: 10000 });
+      const { index } = buildContextIndex({ messages: msgs });
+      const tools = store.getToolHistory(sid, 50);
+      const lineage = store.getLineage(sid);
+      const reports = store.listMigrationReports(sid);
+      log({
+        session,
+        stats: {
+          messages: index.totalMessages,
+          tokens: index.totalTokens,
+          pendingTasks: index.pendingTasks.length,
+          decisions: index.decisions.length,
+          failedAttempts: index.failedAttempts.length,
+          toolCalls: tools.calls.length,
+          chunks: index.chunks.length,
+        },
+        lineage: {
+          ancestors: lineage.ancestors.map((a) => ({
+            sessionId: a.sessionId,
+            originHarness: a.originHarness,
+            title: a.title,
+          })),
+          children: lineage.children.map((c) => c.sessionId),
+        },
+        recentMessages: msgs.slice(-10),
+        migrations: reports.slice(0, 5),
+      });
+      break;
+    }
     case "status":
       log({ ...status(root), latest: store.list()[0] });
       break;
@@ -224,6 +415,97 @@ async function main() {
       const batch = parse({ ...r, hook_event_name: v.event }, source);
       if (batch.length) store.save(batch);
       log("{}");
+      break;
+    }
+    case "track": {
+      if (v.auto) {
+        const discovered = discoverSessions({ project: root, limit: 10 });
+        ensure(
+          discovered.length > 0,
+          "No discoverable sessions for this project. Use `agent-session init --hooks ...` or `capture`.",
+        );
+        const latest = discovered[0];
+        const res = importDiscovered(
+          latest.harness,
+          latest.sessionId,
+          v.include,
+          !!v.binary,
+        );
+        log({ autoTracked: true, ...res });
+        break;
+      }
+      ensure(v.from, "Specify --from NAME or --auto");
+      const fromName = extendedHarness.parse(v.from);
+      if (v.input) {
+        const s = readFileSync(v.input, "utf8");
+        const lines = s.split(/\r?\n/).filter(Boolean);
+        let saved = 0;
+        const src = harness.parse(fromName);
+        const cmds = new Map<string, string>();
+        for (const l of lines) {
+          let r;
+          try {
+            r = JSON.parse(l);
+          } catch {
+            continue;
+          }
+          const ev = parse(r, src, undefined, cmds);
+          if (ev.length) {
+            store.save(ev, v.include, v.binary);
+            saved += ev.length;
+          }
+        }
+        log({ tracked: saved, from: fromName });
+      } else {
+        const list = discoverSessions({
+          from: fromName,
+          project: root,
+          limit: 1,
+        });
+        ensure(
+          list.length > 0,
+          `No ${fromName} session found for this project`,
+        );
+        log(
+          importDiscovered(fromName, list[0].sessionId, v.include, !!v.binary),
+        );
+      }
+      break;
+    }
+    case "sync": {
+      const fromName = v.from ? extendedHarness.parse(v.from) : undefined;
+      let targetSid = v.session;
+      let srcHarness = fromName;
+      if (!targetSid) {
+        const latestDiscovered = discoverSessions({
+          from: fromName,
+          project: root,
+          limit: 1,
+        })[0];
+        ensure(
+          latestDiscovered,
+          "No source session found to sync for this project.",
+        );
+        targetSid = latestDiscovered.sessionId;
+        srcHarness = latestDiscovered.harness;
+      }
+      ensure(srcHarness, "Specify --from when passing --session");
+      const localLatest = store.getSession();
+      const loaded = loadDiscoveredSession(srcHarness, targetSid, root);
+      const res = store.saveV2Session({
+        sid: localLatest?.sessionId,
+        originHarness: loaded.harness,
+        title: localLatest?.title ?? loaded.title,
+        messages: loaded.messages,
+        toolCalls: loaded.toolCalls,
+        toolResults: loaded.toolResults,
+        terminalHistory: loaded.terminalHistory,
+        status: loaded.status,
+        include: v.include,
+        binary: v.binary,
+        reason: `synced-from-${loaded.harness}`,
+      });
+      log({ synced: true, ...res });
       break;
     }
     case "capture": {
@@ -323,18 +605,91 @@ async function main() {
       log({ count, invalid, ...(v.batch ? { batched: true } : {}) });
       break;
     }
-    case "export":
+    case "export": {
       ensure(v.output, "Specify --output");
-      write(v.output, pack(get()));
-      log("Exported");
+      const passphrase = readPassphrase(v["passphrase-env"]);
+      ensure(
+        !v.encrypt || passphrase,
+        "Encryption requires --passphrase-env VAR",
+      );
+      if (v.full || v.encrypt) {
+        const sid = v.id
+          ? store.resolveSessionId(v.id)
+          : store.resolveSessionId();
+        const session = store.getSession(sid)!;
+        const pt = store.list().find((p) => p.local === sid);
+        const snap = pt ? store.get(pt.id) : get();
+        const bundle = createBundleV2FromStore({
+          sessionId: sid,
+          checkpointId: snap.meta.id,
+          session,
+          messages: store.getMessages(sid, { limit: 100000 }),
+          toolCalls: store.getToolHistory(sid, 10000).calls,
+          toolResults: store.getToolHistory(sid, 10000).results,
+          terminalHistory: store.getTerminalHistory(sid, 10000),
+          state: snap.state,
+          files: snap.files,
+          encrypted: !!passphrase,
+        });
+        write(v.output, packV2(bundle, passphrase), !!v.replace);
+        log({
+          exported: true,
+          format: "harnessbaton/2",
+          encrypted: !!passphrase,
+        });
+      } else {
+        write(v.output, pack(get()), !!v.replace);
+        log("Exported");
+      }
       break;
-    case "import":
-      ensure(arg, "Specify archive");
-      log(store.import(unpack(read(arg))));
+    }
+    case "import": {
+      if (v.from && v.session) {
+        const fromName = extendedHarness.parse(v.from);
+        log(importDiscovered(fromName, v.session, v.include, !!v.binary));
+        break;
+      }
+      ensure(arg, "Specify archive or --from NAME --session ID");
+      const st = statSync(arg);
+      ensure(
+        st.isFile() && st.size <= 64 * 1024 * 1024,
+        "Expected a regular archive file up to 64 MiB",
+      );
+      const raw = readFileSync(arg);
+      const passphrase = readPassphrase(v["passphrase-env"]);
+      const unpacked = unpackAny(raw, passphrase);
+      if (unpacked.version === 1) {
+        log(store.import(unpacked.v1));
+      } else {
+        const b = unpacked.v2;
+        const saved = store.saveV2Session({
+          originHarness: b.session.originHarness,
+          parentSessionId: b.session.sessionId,
+          title: b.session.title,
+          messages: b.messages,
+          toolCalls: b.toolCalls,
+          toolResults: b.toolResults,
+          terminalHistory: b.terminalHistory,
+          status: b.session.status,
+          reason: "imported-v2",
+        });
+        log({
+          ...saved,
+          format: "harnessbaton/2",
+          encrypted: unpacked.encrypted,
+          workspaceBase: b.state.base,
+        });
+      }
       break;
+    }
     case "restore": {
       const r = get();
-      log({ preview: r.state, id: r.meta.id, destination: v.worktree ?? root });
+      log({
+        preview: r.state,
+        id: r.meta.id,
+        destination: v.worktree ?? root,
+        ...(v.full ? { mode: "full-v2" } : {}),
+      });
       ensure(
         !v.apply || (v.yes && !v["dry-run"]),
         "Apply requires --apply --yes without --dry-run",
@@ -347,7 +702,137 @@ async function main() {
       );
       break;
     }
+    case "migrate":
+    case "resume": {
+      let toTarget: ReturnType<typeof target>;
+      if (cmd === "resume" && !v.to) {
+        const sid0 = store.resolveSessionId(v.session ?? v.id);
+        const s0 = store.getSession(sid0);
+        const orig = s0?.originHarness ?? "claude";
+        toTarget = target(PRIMARY_HARNESSES.includes(orig) ? orig : "claude");
+      } else {
+        toTarget = target(v.to || "");
+      }
+      let sid: string;
+      if (v.session || v.id) {
+        if (v.from) {
+          const imp = importDiscovered(
+            extendedHarness.parse(v.from),
+            v.session ?? v.id!,
+            v.include,
+            !!v.binary,
+          );
+          sid = imp.sessionId;
+        } else {
+          sid = store.resolveSessionId(v.session ?? v.id);
+        }
+      } else if (v.from) {
+        const found = discoverSessions({
+          from: extendedHarness.parse(v.from),
+          project: root,
+          limit: 1,
+        });
+        ensure(found.length > 0, `No ${v.from} session found for this project`);
+        sid = importDiscovered(
+          found[0].harness,
+          found[0].sessionId,
+          v.include,
+          !!v.binary,
+        ).sessionId;
+      } else {
+        const latestLocal = store.getSession();
+        if (latestLocal) sid = latestLocal.sessionId;
+        else {
+          const found = discoverSessions({ project: root, limit: 1 });
+          ensure(found.length > 0, "No local or discoverable sessions found");
+          sid = importDiscovered(
+            found[0].harness,
+            found[0].sessionId,
+            v.include,
+            !!v.binary,
+          ).sessionId;
+        }
+      }
+      const apply = !v["dry-run"] && (!!v.yes || !!v.launch);
+      const budget = v.budget ? Number(v.budget) : 32000;
+      const result = runMigration({
+        store,
+        sessionId: sid,
+        to: toTarget,
+        budgetTokens: budget,
+        apply,
+        launch: !!v.launch,
+        replace: !!v.replace,
+        outputDir: v.output,
+      });
+      log(result.preview);
+      break;
+    }
     case "switch": {
+      if (v.full || v.wizard) {
+        let toStr = v.to || "";
+        if (!toStr && v.wizard && process.stdin.isTTY) {
+          toStr = await ask(
+            "Destination harness (codex, claude, antigravity, copilot, opencode): ",
+          );
+        }
+        const t = target(toStr);
+        let sid: string;
+        if (v.id || v.session) {
+          sid = store.resolveSessionId(v.id ?? v.session);
+        } else {
+          const existing = store.getSession();
+          const disc = existing
+            ? []
+            : discoverSessions({ project: root, limit: 5 });
+          if (existing) sid = existing.sessionId;
+          else if (disc.length === 1) {
+            sid = importDiscovered(
+              disc[0].harness,
+              disc[0].sessionId,
+              v.include,
+              !!v.binary,
+            ).sessionId;
+          } else if (disc.length > 1 && process.stdin.isTTY) {
+            disc.forEach((d, i) =>
+              log(`${i + 1}. [${d.harness}] ${d.sessionId} — ${d.title}`),
+            );
+            const pick = Number(await ask("Select session number: ")) - 1;
+            ensure(disc[pick], "Invalid session selection");
+            sid = importDiscovered(
+              disc[pick].harness,
+              disc[pick].sessionId,
+              v.include,
+              !!v.binary,
+            ).sessionId;
+          } else {
+            ensure(
+              existing || disc.length > 0,
+              "No sessions found. Run checkpoint, capture, or discover first.",
+            );
+            sid = importDiscovered(
+              disc[0].harness,
+              disc[0].sessionId,
+              v.include,
+              !!v.binary,
+            ).sessionId;
+          }
+        }
+        const apply = !v["dry-run"] && (!!v.yes || !!v.launch);
+        const budget = v.budget ? Number(v.budget) : 32000;
+        const res = runMigration({
+          store,
+          sessionId: sid,
+          to: t,
+          budgetTokens: budget,
+          apply,
+          launch: !!v.launch,
+          replace: !!v.replace,
+          outputDir: v.output,
+        });
+        log(res.preview);
+        break;
+      }
       const t = target(v.to || ""),
         r = get(),
         st = status(root);
@@ -407,6 +892,7 @@ async function main() {
         store,
         !!v["allow-save"],
         v["allow-export"] ? resolve(v["allow-export"]) : undefined,
+        !!v["allow-discover"],
       );
       break;
     default:

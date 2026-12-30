@@ -233,8 +233,16 @@ test("MCP default read only and one-shot write grants", async () => {
           }),
         );
         const names = (await client.listTools()).tools.map((t) => t.name);
-        assert.equal(names.length, flags.length ? 7 : 5);
+        assert.equal(names.length, flags.length ? 23 : 21);
         assert(!names.includes("restore"));
+        assert(!names.includes("discover_sessions"));
+        if (!flags.length) {
+          assert(!names.includes("save_checkpoint"));
+          assert(!names.includes("export_session"));
+        } else {
+          assert(names.includes("save_checkpoint"));
+          assert(names.includes("export_session"));
+        }
         if (flags.length) {
           const saved = await client.callTool({
             name: "save_checkpoint",

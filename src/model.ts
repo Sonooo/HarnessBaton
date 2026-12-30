@@ -9,6 +9,257 @@ export const harness = z.enum([
   "manual",
 ]);
 export type Harness = z.infer<typeof harness>;
+export const extendedHarness = z.enum([
+  "codex",
+  "claude",
+  "antigravity",
+  "copilot",
+  "opencode",
+  "cursor",
+  "gemini",
+  "copilot-cli",
+  "manual",
+]);
+export type ExtendedHarness = z.infer<typeof extendedHarness>;
+export const roleV2 = z.enum(["user", "assistant", "tool", "system_note"]);
+export type RoleV2 = z.infer<typeof roleV2>;
+export const contentPartV2 = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("text"), text: z.string().max(32768) }),
+  z.strictObject({
+    type: z.literal("code"),
+    language: z.string().max(64).optional(),
+    text: z.string().max(32768),
+  }),
+  z.strictObject({
+    type: z.literal("file_ref"),
+    path: z.string().max(240),
+    summary: z.string().max(512).optional(),
+  }),
+  z.strictObject({
+    type: z.literal("attachment"),
+    id: z.string().max(120),
+    path: z.string().max(240),
+    mime: z.string().max(120),
+    bytes: z.number().int().nonnegative(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+  z.strictObject({
+    type: z.literal("image"),
+    id: z.string().max(120),
+    path: z.string().max(240),
+    mime: z.string().max(120),
+    bytes: z.number().int().nonnegative(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  }),
+]);
+export type ContentPartV2 = z.infer<typeof contentPartV2>;
+export const toolCallRecordV2 = z.strictObject({
+  toolCallId: z.string().max(160),
+  messageId: z.string().max(160).optional(),
+  name: z.string().max(160),
+  summary: z.string().max(4096),
+  status: z.enum(["pending", "completed", "failed", "unknown"]),
+  exitCode: z.number().int().nullable().optional(),
+  timestamp: z.iso.datetime(),
+});
+export type ToolCallRecordV2 = z.infer<typeof toolCallRecordV2>;
+export const toolResultRecordV2 = z.strictObject({
+  toolCallId: z.string().max(160),
+  messageId: z.string().max(160).optional(),
+  name: z.string().max(160).optional(),
+  output: z.string().max(32768),
+  isError: z.boolean(),
+  exitCode: z.number().int().nullable().optional(),
+  timestamp: z.iso.datetime(),
+});
+export type ToolResultRecordV2 = z.infer<typeof toolResultRecordV2>;
+export const terminalRecordV2 = z.strictObject({
+  id: z.string().max(160),
+  messageId: z.string().max(160).optional(),
+  command: z.string().max(4096),
+  output: z.string().max(32768),
+  exitCode: z.number().int().nullable(),
+  timestamp: z.iso.datetime(),
+});
+export type TerminalRecordV2 = z.infer<typeof terminalRecordV2>;
+export const messageV2 = z.strictObject({
+  schemaVersion: z.literal("2.0"),
+  messageId: z.string().max(160),
+  sessionId: z.string().max(160),
+  parentMessageId: z.string().max(160).nullable(),
+  sequence: z.number().int().positive(),
+  timestamp: z.iso.datetime(),
+  role: roleV2,
+  kind: z.enum([
+    "prompt",
+    "reply",
+    "plan",
+    "decision",
+    "task",
+    "done",
+    "tool",
+    "result",
+    "test",
+    "error",
+    "note",
+    "stop",
+  ]),
+  sourceHarness: extendedHarness,
+  content: z.array(contentPartV2),
+  attachments: z.array(
+    z.strictObject({
+      id: z.string().max(120),
+      path: z.string().max(240),
+      mime: z.string().max(120),
+      bytes: z.number().int().nonnegative(),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    }),
+  ),
+  toolCalls: z.array(
+    z.strictObject({
+      toolCallId: z.string().max(160),
+      name: z.string().max(160),
+      summary: z.string().max(4096),
+      status: z.enum(["pending", "completed", "failed", "unknown"]),
+    }),
+  ),
+  metadata: z.record(z.string(), z.unknown()),
+  model: z.string().max(160).optional(),
+  sourceSessionId: z.string().max(160).optional(),
+  redactionCount: z.number().int().nonnegative().optional(),
+  missingEvent: z.boolean().optional(),
+  evidenceRef: z.string().max(240).optional(),
+  contentHash: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type MessageV2 = z.infer<typeof messageV2>;
+export const sessionMetaV2 = z.strictObject({
+  schemaVersion: z.literal("2.0"),
+  sessionId: z.string().max(160),
+  parentSessionId: z.string().max(160).nullable(),
+  originHarness: extendedHarness,
+  title: z.string().max(240),
+  projectHash: z.string().regex(/^[a-f0-9]{64}$/),
+  branch: z.string().max(256),
+  base: z.string().regex(/^([a-f0-9]{40}|[a-f0-9]{64})$/),
+  created: z.iso.datetime(),
+  updated: z.iso.datetime(),
+  status: z.enum(["active", "interrupted", "completed"]),
+  harnessesUsed: z.array(extendedHarness),
+  branches: z.array(z.string().max(160)),
+  lineage: z.array(
+    z.strictObject({
+      sessionId: z.string().max(160),
+      harness: extendedHarness,
+      timestamp: z.iso.datetime(),
+      reason: z.string().max(240),
+    }),
+  ),
+  renames: z
+    .array(
+      z.strictObject({ from: z.string().max(240), to: z.string().max(240) }),
+    )
+    .optional(),
+});
+export type SessionMetaV2 = z.infer<typeof sessionMetaV2>;
+export const manifestV2 = z.strictObject({
+  format: z.literal("harnessbaton/2"),
+  schemaVersion: z.literal("2.0"),
+  requires: z.literal("git-binary-patch/1"),
+  id: z.uuid(),
+  session: z.string().max(160),
+  parent: z.string().max(160).nullable(),
+  created: z.iso.datetime(),
+  updated: z.iso.datetime(),
+  incomplete: z.boolean(),
+  messages: z.number().int().nonnegative(),
+  toolCalls: z.number().int().nonnegative(),
+  toolResults: z.number().int().nonnegative(),
+  terminalEntries: z.number().int().nonnegative(),
+  attachments: z.number().int().nonnegative(),
+  redactedCount: z.number().int().nonnegative(),
+  missingEvents: z.number().int().nonnegative(),
+  encrypted: z.boolean(),
+  compatibility: z.strictObject({
+    sourceHarness: extendedHarness,
+    strategy: z.enum(["A", "B", "C", "D"]),
+    uiVisibleHistory: z.boolean(),
+    modelContextAvailable: z.boolean(),
+    notes: z.array(z.string().max(240)),
+  }),
+});
+export type ManifestV2 = z.infer<typeof manifestV2>;
+export type BundleV2 = {
+  manifest: ManifestV2;
+  session: SessionMetaV2;
+  messages: MessageV2[];
+  toolCalls: ToolCallRecordV2[];
+  toolResults: ToolResultRecordV2[];
+  terminalHistory: TerminalRecordV2[];
+  state: z.infer<typeof workspace>;
+  files: Files;
+  context: Record<string, unknown>;
+  timeline: Array<Record<string, unknown>>;
+};
+export type MigrationStrategy = "A" | "B" | "C" | "D";
+export type MigrationReport = {
+  id: string;
+  created: string;
+  sessionId: string;
+  checkpointId: string;
+  sourceHarness: ExtendedHarness;
+  destinationHarness: ExtendedHarness;
+  strategy: MigrationStrategy;
+  strategyLabel: string;
+  nativeUiHistory: boolean;
+  modelContextAvailable: boolean;
+  searchableHistory: boolean;
+  messagesDiscovered: number;
+  messagesCaptured: number;
+  messagesRestored: number;
+  messagesOmitted: number;
+  redactedCount: number;
+  toolCalls: number;
+  modifiedFiles: number;
+  pendingTasks: number;
+  decisions: number;
+  attachmentsPreserved: number;
+  attachmentsExcluded: number;
+  workspaceIntegrity: string;
+  workspaceReused: boolean;
+  contextBudgetTokens: number;
+  initialContextTokens: number;
+  unsupportedFeatures: string[];
+  recommendedActions: string[];
+  applied: boolean;
+  launched: boolean;
+  artifactsWritten: string[];
+};
+export function estimateTokens(text: string) {
+  if (!text) return 0;
+  return Math.ceil(text.length / 4);
+}
+export function redactWithStats(s: string) {
+  const out = redact(s);
+  if (out === s) return { text: out, count: 0 };
+  const matches = out.match(/\[(?:redacted|removed)\]/g)?.length ?? 1;
+  return { text: out, count: matches };
+}
+export function messageHash(m: {
+  role: string;
+  kind: string;
+  sourceHarness: string;
+  content: ContentPartV2[];
+  timestamp?: string;
+}) {
+  return hash(
+    JSON.stringify({
+      role: m.role,
+      kind: m.kind,
+      sourceHarness: m.sourceHarness,
+      content: m.content,
+    }),
+  );
+}
 export const event = z.strictObject({
   kind: z.enum([
     "prompt",

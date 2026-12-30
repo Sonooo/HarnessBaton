@@ -108,7 +108,27 @@ To save the continuation, export just the intended session with `opencode sessio
 
 ## Local MCP and skills
 
-Run `agent-session mcp` as a stdio server with the enrolled checkout as working directory. The default tools are `list_sessions`, `get_session_context`, `get_pending_tasks`, `get_workspace_status` and `preview_handoff`. Only for a trusted client, grant one save per process with `--allow-save` or one export with `--allow-export /new/path.zip`. Avoid persistent write grants. Restarting renews them. Restore is CLI-only. Copy [the handoff skill](skills/handoff/SKILL.md) with its parent folder into your agent's supported skills directory if desired.
+Run `agent-session mcp` as a stdio server with the enrolled checkout as working directory. Default tools are strictly read-only (`list_harnesses`, `list_sessions`, `get_full_conversation`, `get_conversation_messages`, `get_recent_messages`, `search_conversation`, `get_message_by_id`, `get_related_context`, `get_session_timeline`, `get_original_requirements`, `get_decisions`, `get_pending_tasks`, `get_failed_attempts`, `get_tool_history`, `get_file_history`, `get_test_history`, `get_workspace_status`, `get_session_lineage`, `preview_migration`, `preview_handoff`, `get_session_context`).
+
+Optional opt-in flags:
+- `--allow-discover`: enables read-only `discover_sessions` for this project
+- `--allow-save`: grants one-shot `save_checkpoint`
+- `--allow-export /new/path.zip`: grants one-shot `export_session`
+
+Restore is CLI-only. Copy [the handoff skill](skills/handoff/SKILL.md) with its parent folder into your agent's supported skills directory if desired.
+
+## Universal v2 Migration
+
+See [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SESSION_FORMAT_V2.md](SESSION_FORMAT_V2.md), and [HARNESS_COMPATIBILITY.md](HARNESS_COMPATIBILITY.md) for:
+
+```sh
+agent-session discover --from codex --project .
+agent-session import --from codex --session <session-id>
+agent-session compatibility
+agent-session switch --to antigravity --full --dry-run
+agent-session switch --to antigravity --full --yes --replace
+agent-session export --full --encrypt --passphrase-env HB_PASS --output ../session.enc.zip
+```
 
 ## Troubleshooting and release
 
