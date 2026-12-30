@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   existsSync,
   readFileSync,
@@ -84,6 +85,14 @@ function findBinary(t: Target) {
     );
     if (lstatSync(bundled, { throwIfNoEntry: false })?.isFile()) return bundled;
   }
+  if (!path && t === "opencode" && process.platform === "darwin") {
+    for (const candidate of [
+      "/Applications/OpenCode.app/Contents/MacOS/opencode",
+      "/Applications/OpenCode.app/Contents/Resources/opencode-cli",
+    ])
+      if (lstatSync(candidate, { throwIfNoEntry: false })?.isFile())
+        return candidate;
+  }
   if (
     !path &&
     t === "antigravity" &&
@@ -101,7 +110,58 @@ function findBinary(t: Target) {
         return candidate;
     }
   }
+  if (!path && t === "antigravity" && process.platform === "darwin") {
+    for (const candidate of [
+      "/Applications/Antigravity IDE.app/Contents/MacOS/Antigravity IDE",
+      "/Applications/Antigravity.app/Contents/MacOS/Antigravity",
+    ])
+      if (lstatSync(candidate, { throwIfNoEntry: false })?.isFile())
+        return candidate;
+  }
+  if (!path && t === "antigravity" && process.platform === "linux") {
+    for (const candidate of [
+      "/usr/local/bin/agy",
+      "/usr/bin/antigravity",
+      "/opt/Antigravity/antigravity",
+    ])
+      if (lstatSync(candidate, { throwIfNoEntry: false })?.isFile())
+        return candidate;
+  }
   return path;
+}
+export function checkEnvironment() {
+  let gitVersion = "unknown";
+  let gitOk = false;
+  try {
+    const out = spawnSync("git", ["--version"], {
+      encoding: "utf8",
+      timeout: 5000,
+    });
+    const m =
+      out.status === 0
+        ? out.stdout.match(/git version (\d+)\.(\d+)(?:\.(\d+))?/)
+        : null;
+    if (m) {
+      const major = Number(m[1]),
+        minor = Number(m[2]),
+        patch = Number(m[3] ?? 0);
+      gitVersion = `${major}.${minor}.${patch}`;
+      gitOk = major > 2 || (major === 2 && minor >= 40);
+    }
+  } catch {}
+  const cliOnPath = (process.env.PATH || "")
+    .split(delimiter)
+    .filter(isAbsolute)
+    .flatMap((d) =>
+      (process.platform === "win32" ? [".exe", ".cmd", ".ps1"] : [""]).map(
+        (ext) => join(d, "agent-session" + ext),
+      ),
+    )
+    .some((p) => lstatSync(p, { throwIfNoEntry: false })?.isFile());
+  return {
+    git: { version: gitVersion, meetsMinimum: gitOk, minimum: "2.40.0" },
+    cliOnPath,
+  };
 }
 // VS Code on Windows may put resources under a commit-specific folder.
 export function codeResources(bin: string) {
@@ -120,8 +180,14 @@ export function detect(t: Target) {
   const path = findBinary(t);
   let version = "unknown";
   let bundledCopilot: string | undefined;
-  if (t === "antigravity" && path && /Antigravity( IDE)?\.exe$/i.test(path)) {
-    const ide = /Antigravity IDE\.exe$/i.test(path);
+  if (
+    t === "antigravity" &&
+    path &&
+    /(?:Antigravity( IDE)?\.exe|Antigravity( IDE)?\.app\/Contents\/MacOS\/Antigravity( IDE)?|\/antigravity)$/i.test(
+      path,
+    )
+  ) {
+    const ide = /Antigravity IDE/i.test(path);
     if (ide)
       try {
         const product = JSON.parse(

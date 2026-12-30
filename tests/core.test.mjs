@@ -13,12 +13,26 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { zipSync, unzipSync } from "fflate";
 import { setup, scenario } from "./example.mjs";
-import { parse, target } from "../dist/adapters.js";
+import { parse, target, checkEnvironment } from "../dist/adapters.js";
 import { redact, safe } from "../dist/model.js";
 import { unpack, pack } from "../dist/bundle.js";
 
 test("interrupt, export, recover, continue to Claude then OpenCode", () =>
   scenario());
+test("doctor checks Git minimum version and CLI PATH availability", () => {
+  const { src, run, clean } = setup();
+  try {
+    const info = JSON.parse(run(src, ["doctor"]));
+    assert.equal(info.git.minimum, "2.40.0");
+    assert.equal(typeof info.git.meetsMinimum, "boolean");
+    assert.match(info.git.version, /^\d+\.\d+\.\d+$|^unknown$/);
+    assert.equal(typeof info.cliOnPath, "boolean");
+    const direct = checkEnvironment();
+    assert.equal(direct.git.minimum, "2.40.0");
+  } finally {
+    clean();
+  }
+});
 test("reject ambiguous paths and secrets", () => {
   for (const p of [
     ".env.local",

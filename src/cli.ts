@@ -10,6 +10,7 @@ import {
   launchSpec,
   adapters,
   detect,
+  checkEnvironment,
   hook,
   target,
   parse,
@@ -77,7 +78,12 @@ async function main() {
     try {
       project = rootOf();
     } catch {}
-    log({ node: process.version, project, harnesses: doctor() });
+    log({
+      node: process.version,
+      ...checkEnvironment(),
+      project,
+      harnesses: doctor(),
+    });
     return;
   }
   const root = rootOf();
