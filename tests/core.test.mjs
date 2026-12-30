@@ -235,11 +235,42 @@ test("MCP default read only and one-shot write grants", async () => {
         const names = (await client.listTools()).tools.map((t) => t.name);
         assert.equal(names.length, flags.length ? 7 : 5);
         assert(!names.includes("restore"));
-        if (flags.length)
-          for (const name of ["save_checkpoint", "export_session"]) {
-            assert(!(await client.callTool({ name, arguments: {} })).isError);
-            assert((await client.callTool({ name, arguments: {} })).isError);
-          }
+        if (flags.length) {
+          const saved = await client.callTool({
+            name: "save_checkpoint",
+            arguments: { task: "Verify MCP task", note: "token=secretword" },
+          });
+          assert(!saved.isError);
+          const id = JSON.parse(saved.content[0].text);
+          const ctx = await client.callTool({
+            name: "get_session_context",
+            arguments: { id, limit: 5 },
+          });
+          assert(!ctx.isError);
+          assert(ctx.content[0].text.includes("Verify MCP task"));
+          assert(!ctx.content[0].text.includes("secretword"));
+          assert(
+            (
+              await client.callTool({
+                name: "save_checkpoint",
+                arguments: {},
+              })
+            ).isError,
+          );
+          const exp = await client.callTool({
+            name: "export_session",
+            arguments: { id },
+          });
+          assert(!exp.isError);
+          assert(
+            (
+              await client.callTool({
+                name: "export_session",
+                arguments: {},
+              })
+            ).isError,
+          );
+        }
       } finally {
         await client.close();
       }
