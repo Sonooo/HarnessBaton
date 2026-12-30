@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>HarnessBaton v0.2.0 — Offline Checkpoints &amp; Universal AI Agent Handoffs</title>
+    <meta
+      name="description"
+      content="Complete guide, CLI reference, MCP server docs, and interactive migration builder for HarnessBaton — offline Git checkpoints and cross-harness coding agent session migration."
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div style="display:flex;align-items:center;gap:10px">
+        <button id="menu-toggle" class="btn menu-toggle" aria-label="Toggle navigation">Menu</button>
+        <a href="#top" class="brand">
+          <span class="brand-mark">HB</span>
+          <span>HarnessBaton</span>
+          <span class="version-pill">v0.2.0</span>
+        </a>
+      </div>
+      <div class="topbar-controls">
+        <div class="search-wrap">
+          <input
+            id="global-search"
+            class="search-input"
+            type="search"
+            placeholder="Filter CLI / MCP tools..."
+            aria-label="Filter CLI commands and MCP tools"
+          />
+          <span class="search-kbd">/</span>
+        </div>
+        <button id="theme-toggle" class="btn" type="button">Light</button>
+        <a class="btn" href="https://www.npmjs.com/package/harnessbaton" target="_blank" rel="noreferrer">npm</a>
+        <a class="btn btn-primary" href="https://github.com/Sonooo/HarnessBaton" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav id="sidebar" class="sidebar" aria-label="Documentation">
+        <div class="nav-group">
+          <div class="nav-label">Getting Started</div>
+          <a href="#overview">Overview</a>
+          <a href="#builder">Migration Builder</a>
+          <a href="#install">Installation &amp; Doctor</a>
+          <a href="#quickstart">5-Step Quickstart</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Core Workflows</div>
+          <a href="#tracking">Hooks, Capture &amp; Batch</a>
+          <a href="#discovery">Session Discovery</a>
+          <a href="#migration">Migration &amp; Strategies</a>
+          <a href="#harnesses">Harness Playbooks</a>
+          <a href="#bundles">Format v2 &amp; Encryption</a>
+          <a href="#recovery">Git Recovery &amp; Worktrees</a>
+        </div>
+        <div class="nav-group">
+          <div class="nav-label">Reference</div>
+          <a href="#compatibility">20-Pair Matrix</a>
+          <a href="#cli">CLI Reference</a>
+          <a href="#mcp">MCP Server &amp; Skill</a>
+          <a href="#security">Security &amp; Privacy</a>
+          <a href="#troubleshooting">Troubleshooting</a>
+        </div>
+      </nav>
+
+      <main id="top">
+        <section id="overview" class="hero">
+          <span class="badge badge-green">Offline-first · Local SQLite + FTS5 · MIT License</span>
+          <h1>Transfer unfinished AI coding sessions across harnesses — safely and offline.</h1>
+          <p class="hero-sub">
+            Leave Codex, Claude Code, OpenCode, Antigravity, or GitHub Copilot mid-task without waiting for a final summary, without a relay server, and without exposing credentials or private reasoning. HarnessBaton pairs full normalized conversation history with restorable Git state.
+          </p>
+          <div class="hero-actions">
+            <a href="#quickstart" class="btn btn-primary">Get Started in 60s</a>
+            <a href="#builder" class="btn">Interactive Command Builder</a>
+            <a href="#compatibility" class="btn">View Compatibility Matrix</a>
+          </div>
+
+          <div class="code-block">
+            <div class="code-header"><span>Quick install &amp; health check</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>npm install -g harnessbaton
+agent-session doctor
+cd /path/to/your-git-repo
+agent-session init</pre>
+          </div>
+
+          <div class="stat-strip">
+            <div class="stat-card"><strong>5 + 3</strong><span>Supported + planned harnesses</span></div>
+            <div class="stat-card"><strong>20 Pairs</strong><span>Directional migration paths</span></div>
+            <div class="stat-card"><strong>21+ Tools</strong><span>Read-only MCP retrieval (FTS5)</span></div>
+            <div class="stat-card"><strong>Zero Cloud</strong><span>100% local SQLite &amp; ZIP</span></div>
+          </div>
+        </section>
+
+        <section id="builder">
+          <h2>Interactive Migration Command Builder</h2>
+          <p>Pick your source harness, destination, shell, and workflow mode to generate exact copy-paste commands along with honest strategy disclosure.</p>
+          <div class="builder">
+            <div class="builder-controls">
+              <div class="field">
+                <label for="b-source">Source Harness</label>
+                <select id="b-source">
+                  <option value="codex" selected>OpenAI Codex</option>
+                  <option value="claude">Claude Code</option>
+                  <option value="opencode">OpenCode</option>
+                  <option value="copilot">GitHub Copilot (VS Code)</option>
+                  <option value="antigravity">Google Antigravity</option>
+                  <option value="manual">Manual checkpoint</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="b-dest">Destination Harness</label>
+                <select id="b-dest">
+                  <option value="antigravity" selected>Google Antigravity</option>
+                  <option value="claude">Claude Code</option>
+                  <option value="codex">OpenAI Codex</option>
+                  <option value="opencode">OpenCode</option>
+                  <option value="copilot">GitHub Copilot (VS Code)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="b-os">Shell / OS</label>
+                <select id="b-os">
+                  <option value="win" selected>Windows PowerShell</option>
+                  <option value="unix">macOS / Linux</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="b-mode">Workflow</label>
+                <select id="b-mode">
+                  <option value="full" selected>Full context switch</option>
+                  <option value="dry">Dry-run preview</option>
+                  <option value="launch">Switch + launch CLI</option>
+                  <option value="encrypt">Encrypted ZIP transfer</option>
+                  <option value="worktree">Dirty checkout worktree</option>
+                </select>
+              </div>
+            </div>
+            <div class="code-block" style="margin-bottom:8px">
+              <div class="code-header"><span>Generated commands</span><button class="copy-btn" type="button">Copy</button></div>
+              <pre id="builder-output"></pre>
+            </div>
+            <div id="builder-note" class="builder-note"></div>
+          </div>
+        </section>
+
+        <section id="install">
+          <h2>Installation &amp; Environment Check</h2>
+          <div class="grid-3">
+            <div class="card">
+              <h4>Node.js</h4>
+              <p>Requires <strong>Node.js 24.12+</strong> (uses built-in <code>node:sqlite</code> with FTS5 and <code>node:crypto</code>).</p>
+            </div>
+            <div class="card">
+              <h4>Git</h4>
+              <p>Requires <strong>Git 2.40+</strong> and a repository with at least one commit.</p>
+            </div>
+            <div class="card">
+              <h4>Platforms</h4>
+              <p>Tested in CI on <strong>Windows</strong> (PowerShell), <strong>macOS</strong>, and <strong>Linux</strong> across Node 24 &amp; 26.</p>
+            </div>
+          </div>
+
+          <h3>Install from npm (Recommended)</h3>
+          <div class="code-block">
+            <div class="code-header"><span>Global install (required for hooks)</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>npm install -g harnessbaton
+agent-session doctor</pre>
+          </div>
+          <p>Both <code>agent-session</code> and <code>harnessbaton</code> commands point to the same CLI binary. For a one-off trial without global install:</p>
+          <div class="code-block">
+            <div class="code-header"><span>One-off npx execution</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>npx harnessbaton doctor
+npx harnessbaton init</pre>
+          </div>
+
+          <h3>What <code>agent-session doctor</code> Verifies</h3>
+          <ul>
+            <li>Node.js version and whether Git meets the <code>2.40.0</code> minimum.</li>
+            <li>Whether <code>agent-session</code> is available on <code>PATH</code> (required for automated hooks).</li>
+            <li>Enrolled Git repository root (when run inside a repo).</li>
+            <li>Detected installations across Codex, Claude Code, VS Code + bundled Copilot Chat, Antigravity IDE/Desktop (Windows/macOS/Linux), and OpenCode (including Windows Desktop bundled CLI).</li>
+          </ul>
+        </section>
+
+        <section id="quickstart">
+          <h2>5-Step Quickstart</h2>
+          <ol class="step-list">
+            <li class="step-item">
+              <h3>Enroll the repository</h3>
+              <p>Creates an isolated local database under <code>~/.harnessbaton/&lt;root-hash&gt;/sessions.sqlite</code> (relocate anytime with <code>HARNESSBATON_HOME</code>). Optionally opt in to hooks.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Initialize project</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session init --yes</pre>
+              </div>
+            </li>
+            <li class="step-item">
+              <h3>Capture work manually, via hooks, or from history</h3>
+              <p>Save prompts, decisions, failing tests, and explicitly approved untracked files (<code>--include</code>) or binary deltas (<code>--binary</code>).</p>
+              <div class="code-block">
+                <div class="code-header"><span>Record checkpoint</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session checkpoint --new --prompt "Fix sum" --decision "Keep CommonJS" --task "Pass check.cjs"
+agent-session checkpoint --error "AssertionError: -1 !== 5" --test "node check.cjs exited 1" --include notes.txt</pre>
+              </div>
+            </li>
+            <li class="step-item">
+              <h3>Preview migration to any target harness</h3>
+              <p>Shows message counts, redactions, workspace status, token budget, and honest strategy selection without modifying any files.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Dry-run preview</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to antigravity --full --dry-run</pre>
+              </div>
+            </li>
+            <li class="step-item">
+              <h3>Prepare full context &amp; continue in the new harness</h3>
+              <p>Writes <code>HANDOFF.md</code> and <code>CONTEXT.md</code> (pass <code>--replace</code> when refreshing existing files). Add <code>--launch</code> for Codex, Claude Code, or OpenCode CLI.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Apply switch</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to antigravity --full --yes --replace</pre>
+              </div>
+            </li>
+            <li class="step-item">
+              <h3>Export or transfer across machines (optional encryption)</h3>
+              <p>Create a complete v2 portable ZIP (or encrypt with AES-256-GCM via environment variable passphrase).</p>
+              <div class="code-block">
+                <div class="code-header"><span>Export v2 bundle</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session export --full --output ../session.v2.zip</pre>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <section id="tracking">
+          <h2>Automatic Tracking, Hooks &amp; Streaming Capture</h2>
+          <h3>Opt-in Lifecycle Hooks</h3>
+          <p>HarnessBaton never overwrites existing config files by default. Pass <code>--merge --yes</code> to safely merge only HarnessBaton-owned entries while keeping your existing settings and hooks intact.</p>
+          <div class="code-block">
+            <div class="code-header"><span>Install, merge &amp; safely uninstall hooks</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre># New hook config files only
+agent-session init --hooks codex,claude,copilot,antigravity --yes
+
+# Safely merge into existing JSON hook configs
+agent-session init --hooks claude --merge --yes
+
+# Remove only HarnessBaton-owned entries (leaves unrelated user hooks untouched)
+agent-session uninstall --yes</pre>
+          </div>
+          <p>Config locations: Codex <code>.codex/hooks.json</code>, Claude Code <code>.claude/settings.local.json</code>, Antigravity <code>.agents/hooks.json</code>, VS Code Copilot <code>.github/hooks/harnessbaton.json</code>. OpenCode uses exports/CLI instead of hooks.</p>
+
+          <h3>Streaming &amp; Batched Event Capture</h3>
+          <p>Default capture commits each complete JSONL event durably so a crash or kill preserves everything received before EOF. For large historical exports (including files &gt; 24 MiB), pass <code>--batch</code> to stream lines and commit a single Git snapshot at the end.</p>
+          <div class="code-block">
+            <div class="code-header"><span>Capture streams and exports</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>codex exec --json "Review failing test" | agent-session capture --from codex
+agent-session capture --from codex --input ../events.jsonl --prompt "Original goal" --batch
+agent-session capture --from claude --input ../result.json
+agent-session capture --from opencode --input ../opencode.json
+agent-session capture --from copilot --input ../chat.json</pre>
+          </div>
+          <p>Built-in test-outcome recognition covers <code>node --test</code>, <code>npm</code>/<code>pnpm</code>/<code>yarn</code>/<code>bun test</code>, <code>vitest</code>, <code>jest</code>, <code>pytest</code>, <code>python3 -m pytest</code>, <code>uv run pytest</code>, <code>cargo test</code>, <code>go test</code>, <code>dotnet test</code>, <code>mvn test</code>, <code>gradle test</code>, and explicit <code>PASS</code> script checks — rejecting chained shell commands.</p>
+        </section>
+
+        <section id="discovery">
+          <h2>Historical Session Discovery (Read-Only)</h2>
+          <p>Discover and import conversations created even <strong>before</strong> HarnessBaton was installed. Discovery runs strictly read-only on documented local surfaces, applies strict allowlists, and never modifies original provider databases.</p>
+          <div class="code-block">
+            <div class="code-header"><span>Discover, inspect, sync &amp; import</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>agent-session discover
+agent-session discover --from codex --project .
+agent-session discover --from claude --project .
+agent-session discover --from copilot --project .
+agent-session discover --from opencode --project .
+agent-session discover --interactive
+
+# Import a selected session into local SQLite v2 + FTS5
+agent-session import --from codex --session &lt;session-id&gt;
+
+# Auto-track latest session for this repository or sync updates
+agent-session track --auto
+agent-session sync --from codex
+agent-session history --project .
+agent-session inspect &lt;session-id&gt;</pre>
+          </div>
+          <div class="callout callout-safe">
+            <strong>Strictly Excluded Fields:</strong> Hidden reasoning/thinking blocks, Claude <code>api-request-route</code> credentials, <code>cost-state</code> blobs, Codex <code>base_instructions</code> and <code>token_count</code> rate limits, developer/system prompts, and raw VS Code tool inputs/outputs/diffs are dropped before persistence or display.
+          </div>
+        </section>
+
+        <section id="migration">
+          <h2>Restoration Strategies &amp; Context Window Management</h2>
+          <div class="grid-2">
+            <div class="card">
+              <h3>Strategy A — Native Restoration</h3>
+              <span class="badge badge-green">Same-harness OpenCode only</span>
+              <p style="margin-top:8px">Restores a documented OpenCode JSON export into a new isolated OpenCode session via <code>opencode session import</code>. Never fabricated across providers.</p>
+            </div>
+            <div class="card">
+              <h3>Strategy B — Structured Reconstruction</h3>
+              <span class="badge badge-blue">Role-preserving JSON</span>
+              <p style="margin-top:8px">Emits structured conversation messages distinguishing historical evidence from new replies without executing historical tool calls.</p>
+            </div>
+            <div class="card">
+              <h3>Strategy C — Full Context + MCP</h3>
+              <span class="badge badge-blue">Default Cross-Provider</span>
+              <p style="margin-top:8px">Generates budgeted <code>CONTEXT.md</code> + <code>HANDOFF.md</code>, keeps the entire transcript searchable in SQLite FTS5, and launches the target CLI with explicit consent where supported.</p>
+            </div>
+            <div class="card">
+              <h3>Strategy D — Markdown Fallback</h3>
+              <span class="badge badge-amber">Universal Portable</span>
+              <p style="margin-top:8px">Enhanced Markdown handoff referencing <code>CONTEXT.md</code>, <code>conversation.jsonl</code>, and message IDs for on-demand lookup.</p>
+            </div>
+          </div>
+
+          <h3>Zero-LLM Context Budgeting</h3>
+          <ul>
+            <li>Configurable budget via <code>--budget &lt;tokens&gt;</code> (default <code>32,000</code>).</li>
+            <li>Always pins <strong>original requirements</strong> (including early verification codes), <strong>decisions</strong>, <strong>pending tasks</strong>, <strong>unique errors</strong>, and <strong>recent test results</strong> before filling remaining budget backward from the newest messages.</li>
+            <li>Chunks full transcripts into ~2,000-token SHA-256-checksummed segments indexed in SQLite <strong>FTS5</strong> (<code>messages_fts</code>) for instant on-demand retrieval through MCP or CLI.</li>
+          </ul>
+        </section>
+
+        <section id="harnesses">
+          <h2>Harness-by-Harness Playbooks</h2>
+          <div data-tab-group="harnesses">
+            <div class="tabs">
+              <button class="tab-btn active" data-tab="codex" type="button">Codex</button>
+              <button class="tab-btn" data-tab="claude" type="button">Claude Code</button>
+              <button class="tab-btn" data-tab="antigravity" type="button">Antigravity</button>
+              <button class="tab-btn" data-tab="opencode" type="button">OpenCode</button>
+              <button class="tab-btn" data-tab="copilot" type="button">VS Code Copilot</button>
+              <button class="tab-btn" data-tab="planned" type="button">Planned Adapters</button>
+            </div>
+
+            <div class="tab-panel active card" data-panel="codex">
+              <h3>OpenAI Codex CLI &amp; Desktop</h3>
+              <p><strong>Discovery:</strong> Read-only scan of <code>~/.codex/sessions/YYYY/MM/DD/*.jsonl</code> (<code>$CODEX_HOME/sessions</code>). <strong>Hooks:</strong> <code>.codex/hooks.json</code>. <strong>Launch:</strong> Supported via <code>--launch</code>.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Switch to Codex</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to codex --full --launch --yes --replace</pre>
+              </div>
+              <p>On Desktop, open the checkout and ask a new thread to review <code>HANDOFF.md</code> and <code>CONTEXT.md</code>.</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="claude">
+              <h3>Claude Code</h3>
+              <p><strong>Discovery:</strong> Read-only scan of <code>~/.claude/projects/&lt;slug&gt;/*.jsonl</code> (classifies <code>end_turn</code> as completed and excludes <code>api-request-route</code> credentials and thinking blocks). <strong>Hooks:</strong> <code>.claude/settings.local.json</code>.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Switch to Claude Code</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to claude --full --launch --yes --replace</pre>
+              </div>
+              <p>Register <code>agent-session mcp</code> inside Claude Code so it can query older messages with <code>search_conversation</code> and <code>get_related_context</code>.</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="antigravity">
+              <h3>Google Antigravity IDE &amp; Desktop</h3>
+              <p><strong>Discovery:</strong> Manual / workspace hooks only (no public session-list CLI on IDE-only installs). <strong>Hooks:</strong> <code>.agents/hooks.json</code> (<code>PostToolUse</code>, <code>Stop</code>).</p>
+              <div class="code-block">
+                <div class="code-header"><span>Prepare Antigravity handoff</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to antigravity --full --yes --replace</pre>
+              </div>
+              <p>Open the restored folder in Antigravity IDE/Desktop, start a fresh conversation, and ask it to review <code>HANDOFF.md</code> and <code>CONTEXT.md</code> as historical evidence (or connect MCP).</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="opencode">
+              <h3>OpenCode (CLI &amp; Desktop)</h3>
+              <p><strong>Discovery:</strong> Official documented <code>opencode session list --format json</code> and <code>opencode session export &lt;id&gt;</code>. Supports Windows Desktop bundled CLI under <code>%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-cli.exe</code>.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Switch &amp; launch OpenCode</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to opencode --full --launch --yes --replace</pre>
+              </div>
+              <p>Passes <code>run --file HANDOFF.md &lt;fixed untrusted-evidence prompt&gt;</code> with <code>shell: false</code>.</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="copilot">
+              <h3>GitHub Copilot in VS Code</h3>
+              <p><strong>Discovery:</strong> Read-only scan of VS Code <code>workspaceStorage/&lt;hash&gt;/chatSessions/*.json</code> matched via <code>workspace.json</code>, plus manual <strong>Chat: Export Chat...</strong>. <strong>Hooks:</strong> <code>.github/hooks/harnessbaton.json</code>.</p>
+              <div class="code-block">
+                <div class="code-header"><span>Prepare Copilot handoff</span><button class="copy-btn" type="button">Copy</button></div>
+                <pre>agent-session switch --to copilot --full --yes --replace</pre>
+              </div>
+              <p>Open the folder in VS Code, start a new Copilot Chat, and attach <code>HANDOFF.md</code> / <code>CONTEXT.md</code>. Raw tool inputs/outputs and diffs in VS Code exports are omitted for privacy.</p>
+            </div>
+
+            <div class="tab-panel card" data-panel="planned">
+              <h3>Planned Extensible Adapter Slots</h3>
+              <p>The adapter registry (<code>src/registry.ts</code>) and discovery API (<code>registerDiscoveryAdapter</code>) reserve slots for:</p>
+              <ul>
+                <li><strong>Cursor</strong> (<code>cursor</code>) — pending verified <code>~/.cursor/chats/</code> schema.</li>
+                <li><strong>Gemini CLI</strong> (<code>gemini</code>) — pending verified session browser schema.</li>
+                <li><strong>GitHub Copilot CLI</strong> (<code>copilot-cli</code>) — pending verified <code>~/.copilot/session-state/</code> JSONL schema.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="bundles">
+          <h2>Universal Bundle Format v2 &amp; Encryption</h2>
+          <p><code>harnessbaton/1</code> bundles remain 100% supported and unchanged. Export with <code>--full</code> to emit the universal <code>harnessbaton/2</code> ZIP (auto-detected on import via <code>unpackAny</code>):</p>
+          <div class="code-block">
+            <div class="code-header"><span>harnessbaton/2 archive layout</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>session.zip
+├── manifest.json            # format="harnessbaton/2", schemaVersion="2.0", counts, compatibility
+├── session.json             # lineage, harnessesUsed, branch, base, status
+├── conversation.jsonl       # Normalized MessageV2 records (up to 100,000)
+├── context.json             # Token stats, extractive summary, ~2k-token chunk index
+├── timeline.jsonl           # Compact chronological index
+├── tool-calls.jsonl         # Redacted tool calls
+├── tool-results.jsonl       # Redacted tool outputs &amp; exit codes
+├── terminal-history.jsonl   # Redacted commands, outputs, exit codes
+├── tasks.json               # { pending, completed }
+├── decisions.md             # Deterministic decisions view
+├── tests.json               # Recorded test execution history
+├── workspace.json           # Git base, branch, staged, unstaged, untracked, instructions
+├── staged.patch             # Full-index binary diff (base -&gt; index)
+├── unstaged.patch           # Full-index binary diff (index -&gt; working tree)
+├── HANDOFF.md               # Entry handoff referencing CONTEXT.md &amp; MCP
+├── CONTEXT.md               # Full budgeted context + chunk index
+├── attachments/             # Approved attachments (optional)
+├── artifacts/               # Approved untracked files &amp; instruction copies
+├── snapshots/index.json     # Snapshot metadata
+└── checksums.json           # SHA-256 hex digest of every other member</pre>
+          </div>
+
+          <h3>Optional AES-256-GCM Encryption (<code>harnessbaton-enc/1</code>)</h3>
+          <p>Passphrases are read from an environment variable (never CLI arguments) and never stored in SQLite or archives. Uses Node's built-in <code>scryptSync</code> (N=32768, r=8, p=1) + <code>aes-256-gcm</code>.</p>
+          <div class="code-block">
+            <div class="code-header"><span>Encrypt &amp; decrypt (PowerShell)</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>$env:HB_PASS = "replace-with-strong-passphrase"
+agent-session export --full --encrypt --passphrase-env HB_PASS --output ..\session.enc.zip
+agent-session import ..\session.enc.zip --passphrase-env HB_PASS</pre>
+          </div>
+        </section>
+
+        <section id="recovery">
+          <h2>Workspace Recovery &amp; Worktrees</h2>
+          <p>Recovery uses an isolated Git index preflight and refuses dirty checkouts, mismatched base commits, symlinks, submodules, hidden index flags, or sensitive paths (<code>.env</code>, <code>.ssh</code>, <code>.git</code>, <code>*.key</code>, etc.).</p>
+          <div class="code-block">
+            <div class="code-header"><span>Clean checkout or sibling worktree</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre># Verify before writing anything
+agent-session restore --full --dry-run
+
+# Apply to a clean checkout at the exact matching commit
+agent-session restore --full --apply --yes
+
+# Or keep unrelated changes safe in a detached sibling worktree
+agent-session restore --full --worktree ../recovered --dry-run
+agent-session restore --full --worktree ../recovered --apply --yes</pre>
+          </div>
+          <p>When switching harnesses inside the <strong>same checkout</strong>, <code>switch --full</code> detects matching <code>HEAD</code> and reuses your live working tree without needlessly re-applying patches.</p>
+        </section>
+
+        <section id="compatibility">
+          <h2>Compatibility Matrix (All 20 Directional Pairs)</h2>
+          <p>Honest separation between <strong>automated test fixtures</strong> (all 20 pairs + 6-hop chain verified in <code>tests/v2.test.mjs</code>) and <strong>live installed-harness checks</strong> probed on Windows (Codex <code>0.180.0</code>, Claude Code <code>2.1.353</code>, VS Code <code>1.151.1</code> / Copilot <code>0.79.0</code>, Antigravity IDE <code>2.10.0</code>, OpenCode <code>2.6.4</code>).</p>
+          <div class="filter-row">
+            <label>Source:
+              <select id="m-from">
+                <option value="">All</option>
+                <option value="codex">codex</option>
+                <option value="claude">claude</option>
+                <option value="antigravity">antigravity</option>
+                <option value="copilot">copilot</option>
+                <option value="opencode">opencode</option>
+              </select>
+            </label>
+            <label>Destination:
+              <select id="m-to">
+                <option value="">All</option>
+                <option value="codex">codex</option>
+                <option value="claude">claude</option>
+                <option value="antigravity">antigravity</option>
+                <option value="copilot">copilot</option>
+                <option value="opencode">opencode</option>
+              </select>
+            </label>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source</th>
+                  <th>Destination</th>
+                  <th>Strategy</th>
+                  <th>Native UI History</th>
+                  <th>Automated Fixture</th>
+                  <th>Live Check Status</th>
+                </tr>
+              </thead>
+              <tbody id="matrix-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="cli">
+          <h2>CLI Command Reference</h2>
+          <p>Use the search box in the top bar (<code>/</code>) to filter commands instantly.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Command</th><th>Purpose</th></tr>
+              </thead>
+              <tbody>
+                <tr data-searchable><td><code>doctor</code></td><td>Check Node.js, Git <code>&gt;=2.40</code>, <code>agent-session</code> on <code>PATH</code>, project root, and installed harnesses.</td></tr>
+                <tr data-searchable><td><code>init [--hooks list [--merge] --yes]</code></td><td>Enroll the Git repo and optionally install or safely merge lifecycle hooks.</td></tr>
+                <tr data-searchable><td><code>uninstall --yes</code></td><td>Remove only HarnessBaton-owned hook entries; leaves edited/unrelated config untouched.</td></tr>
+                <tr data-searchable><td><code>discover [--from NAME] [--project path] [--query text] [--interactive]</code></td><td>Read-only scan of authorized local harness session stores.</td></tr>
+                <tr data-searchable><td><code>history [--project path] [--query text]</code></td><td>List local HarnessBaton v2 sessions with message counts and statuses.</td></tr>
+                <tr data-searchable><td><code>inspect &lt;session-id&gt;</code></td><td>Show stats, lineage, recent messages, and migration reports for a session.</td></tr>
+                <tr data-searchable><td><code>compatibility [--from NAME] [--to NAME]</code></td><td>Print the honest capability and strategy matrix (plus planned harness slots).</td></tr>
+                <tr data-searchable><td><code>track [--from NAME | --auto] [--input file]</code></td><td>Track or import the latest discovered session for the current repo.</td></tr>
+                <tr data-searchable><td><code>sync [--from NAME] [--session ID]</code></td><td>Incrementally merge new messages into the current session timeline (deduplicated).</td></tr>
+                <tr data-searchable><td><code>checkpoint [--new] [--prompt|--decision|--task|--done|--test|--error|--note] [--include path] [--binary]</code></td><td>Save a durable manual checkpoint and Git snapshot.</td></tr>
+                <tr data-searchable><td><code>capture --from NAME [--input file] [--batch] [--prompt text]</code></td><td>Consume JSON/JSONL streams (durably per line by default; single snapshot with <code>--batch</code>).</td></tr>
+                <tr data-searchable><td><code>show [--id UUID] [--max-events N]</code></td><td>Inspect checkpoint metadata, pending tasks, tests, and patch sizes.</td></tr>
+                <tr data-searchable><td><code>diff [--id UUID]</code></td><td>View stored staged/unstaged patches (binary payloads safely summarized).</td></tr>
+                <tr data-searchable><td><code>switch --to NAME [--full] [--budget N] [--max-events N] [--wizard] [--output path] [--launch] [--replace] [--yes]</code></td><td>Generate handoff/full context, run migration workflow, and optionally launch CLI.</td></tr>
+                <tr data-searchable><td><code>migrate [--from NAME] --to NAME [--session ID | --latest] [--budget N] [--dry-run] [--launch] [--replace] [--yes]</code></td><td>Explicit source-to-destination migration with preview and saved report.</td></tr>
+                <tr data-searchable><td><code>resume [--latest | --session ID] [--to NAME] [--launch] [--yes]</code></td><td>Resume the latest or specified session in its original or chosen harness.</td></tr>
+                <tr data-searchable><td><code>export [--full] [--encrypt] [--passphrase-env VAR] --output file.zip</code></td><td>Export canonical v1 ZIP, full v2 ZIP, or AES-256-GCM encrypted bundle.</td></tr>
+                <tr data-searchable><td><code>import [file.zip | --from NAME --session ID] [--passphrase-env VAR]</code></td><td>Auto-detect and import v1, v2, encrypted ZIP, or discovered local session.</td></tr>
+                <tr data-searchable><td><code>restore [--full] [--worktree path] [--dry-run | --apply --yes]</code></td><td>Preflight-validate and restore workspace patches + approved artifacts.</td></tr>
+                <tr data-searchable><td><code>delete LOCAL_ID --yes</code></td><td>Delete a local session timeline (v1 + v2 + FTS5) and collect unreferenced blobs.</td></tr>
+                <tr data-searchable><td><code>mcp [--allow-save] [--allow-export path] [--allow-discover]</code></td><td>Start the local stdio MCP server in the enrolled project root.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="mcp">
+          <h2>MCP Server &amp; Portable Agent Skill</h2>
+          <p>Agents retrieve exactly the history they need without filling their context window. Default mode is <strong>strictly read-only</strong> (21 tools). Add <code>--allow-discover</code> for read-only discovery, or one-shot <code>--allow-save</code> / <code>--allow-export /new/path.zip</code>.</p>
+          <div class="code-block">
+            <div class="code-header"><span>Example MCP client configuration</span><button class="copy-btn" type="button">Copy</button></div>
+            <pre>{
+  "mcpServers": {
+    "harnessbaton": {
+      "command": "agent-session",
+      "args": ["mcp"],
+      "cwd": "/path/to/your-enrolled-repo"
+    }
+  }
+}</pre>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>MCP Tool</th><th>Access</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr data-searchable><td><code>list_harnesses</code></td><td><span class="badge badge-green">Read</span></td><td>Supported and planned harnesses + 20-pair matrix.</td></tr>
+                <tr data-searchable><td><code>list_sessions</code></td><td><span class="badge badge-green">Read</span></td><td>Local checkpoints with optional <code>limit</code>.</td></tr>
+                <tr data-searchable><td><code>get_full_conversation</code></td><td><span class="badge badge-green">Read</span></td><td>Token-budgeted messages + chunk index.</td></tr>
+                <tr data-searchable><td><code>get_conversation_messages</code></td><td><span class="badge badge-green">Read</span></td><td>Paginated normalized v2 messages (<code>offset</code>, <code>limit</code>, <code>role</code>).</td></tr>
+                <tr data-searchable><td><code>get_recent_messages</code></td><td><span class="badge badge-green">Read</span></td><td>Latest normalized messages.</td></tr>
+                <tr data-searchable><td><code>search_conversation</code></td><td><span class="badge badge-green">Read</span></td><td>SQLite FTS5 full-text search across the full transcript.</td></tr>
+                <tr data-searchable><td><code>get_message_by_id</code></td><td><span class="badge badge-green">Read</span></td><td>Fetch one message by <code>messageId</code>.</td></tr>
+                <tr data-searchable><td><code>get_related_context</code></td><td><span class="badge badge-green">Read</span></td><td>FTS5 hits + file history + decisions + errors for a query or file path.</td></tr>
+                <tr data-searchable><td><code>get_session_timeline</code></td><td><span class="badge badge-green">Read</span></td><td>Compact chronological event timeline.</td></tr>
+                <tr data-searchable><td><code>get_original_requirements</code></td><td><span class="badge badge-green">Read</span></td><td>Initial prompts and early requirements.</td></tr>
+                <tr data-searchable><td><code>get_decisions</code></td><td><span class="badge badge-green">Read</span></td><td>Recorded technical decisions.</td></tr>
+                <tr data-searchable><td><code>get_pending_tasks</code></td><td><span class="badge badge-green">Read</span></td><td>Unverified pending tasks and plans.</td></tr>
+                <tr data-searchable><td><code>get_failed_attempts</code></td><td><span class="badge badge-green">Read</span></td><td>Deduplicated errors and failed attempts.</td></tr>
+                <tr data-searchable><td><code>get_tool_history</code></td><td><span class="badge badge-green">Read</span></td><td>Redacted tool calls, results, and terminal runs.</td></tr>
+                <tr data-searchable><td><code>get_file_history</code></td><td><span class="badge badge-green">Read</span></td><td>Checkpoint modification history filtered by file.</td></tr>
+                <tr data-searchable><td><code>get_test_history</code></td><td><span class="badge badge-green">Read</span></td><td>Recorded test execution history.</td></tr>
+                <tr data-searchable><td><code>get_workspace_status</code></td><td><span class="badge badge-green">Read</span></td><td>Current Git base, dirty flag, and index lock status.</td></tr>
+                <tr data-searchable><td><code>get_session_lineage</code></td><td><span class="badge badge-green">Read</span></td><td>Parent-child and cross-harness transition history.</td></tr>
+                <tr data-searchable><td><code>preview_migration</code></td><td><span class="badge badge-green">Read</span></td><td>Read-only migration preview to a target harness.</td></tr>
+                <tr data-searchable><td><code>preview_handoff</code></td><td><span class="badge badge-green">Read</span></td><td>v1/extended Markdown handoff preview.</td></tr>
+                <tr data-searchable><td><code>get_session_context</code></td><td><span class="badge badge-green">Read</span></td><td>Preserved v1 event tail lookup.</td></tr>
+                <tr data-searchable><td><code>discover_sessions</code></td><td><span class="badge badge-amber">--allow-discover</span></td><td>Read-only local session discovery scoped to this project.</td></tr>
+                <tr data-searchable><td><code>save_checkpoint</code></td><td><span class="badge badge-rose">One-shot --allow-save</span></td><td>Single preauthorized tracked snapshot with optional text events.</td></tr>
+                <tr data-searchable><td><code>export_session</code></td><td><span class="badge badge-rose">One-shot --allow-export</span></td><td>Single export to the operator-chosen new ZIP file.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Copy <code>skills/handoff/SKILL.md</code> (with its parent folder) into your agent's skills directory so natural-language requests like <em>"Switch this conversation to Antigravity"</em> or <em>"Which approaches already failed?"</em> route automatically.</p>
+        </section>
+
+        <section id="security">
+          <h2>Security, Privacy &amp; Trust Boundaries</h2>
+          <div class="grid-2">
+            <div class="card">
+              <h4>Guaranteed Protections</h4>
+              <ul>
+                <li>Zero network requests, telemetry, relays, or cloud uploads.</li>
+                <li>Never modifies native provider session databases.</li>
+                <li>Redacts API keys, private keys, bearer tokens, <code>npm_</code> tokens, non-HTTP credentialed URIs (<code>postgres://</code>, <code>redis://</code>, <code>mongodb+srv://</code>), reasoning tags, and home paths before persistence.</li>
+                <li>Blocks checkpoints if a secret is detected in a Git patch (preserves patch fidelity).</li>
+                <li>Never replays historical shell commands or transfers provider permissions.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h4>Explicit Out-of-Scope / Limits</h4>
+              <ul>
+                <li>Heuristics cannot catch every arbitrary or encoded secret — review exports before sharing.</li>
+                <li>Plaintext SQLite DBs unless you use OS disk encryption (use <code>--encrypt</code> for portable exports).</li>
+                <li>Checksums detect tampering/corruption, not sender identity or provenance.</li>
+                <li>Does not bypass authentication, provider access controls, or usage limits.</li>
+                <li>Use <code>agent-session delete LOCAL_ID --yes</code> for permanent local removal.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="troubleshooting">
+          <h2>Troubleshooting &amp; FAQ</h2>
+          <div class="card" style="margin-bottom:12px">
+            <h4>Node prints <code>ExperimentalWarning: SQLite</code></h4>
+            <p>Expected on Node 24.x — warnings go to <code>stderr</code> and do not affect stdout JSON or exit codes.</p>
+          </div>
+          <div class="card" style="margin-bottom:12px">
+            <h4><code>switch --launch</code> refuses because <code>HANDOFF.md</code> exists</h4>
+            <p>Pass <code>--replace</code> alongside <code>--yes</code> to explicitly overwrite existing <code>HANDOFF.md</code> / <code>CONTEXT.md</code> files (symlinks are still refused).</p>
+          </div>
+          <div class="card" style="margin-bottom:12px">
+            <h4><code>restore</code> refuses a dirty checkout or mismatched base</h4>
+            <p>Never force past local edits. Ensure the base commit exists locally and pass <code>--worktree ../recovered</code> to restore into an isolated detached Git worktree.</p>
+          </div>
+          <div class="card">
+            <h4>Does switching erase my original Codex/Claude/Copilot conversation?</h4>
+            <p>Never. Source sessions are read strictly read-only and stay completely intact inside their original harness.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <footer>
+      <strong>HarnessBaton v0.2.0</strong> · MIT License ·
+      <a href="https://github.com/Sonooo/HarnessBaton">GitHub</a> ·
+      <a href="https://www.npmjs.com/package/harnessbaton">npm</a> ·
+      <a href="https://github.com/Sonooo/HarnessBaton/blob/main/HARNESS_COMPATIBILITY.md">Compatibility Report</a> ·
+      <a href="https://github.com/Sonooo/HarnessBaton/blob/main/SECURITY.md">Security</a>
+    </footer>
+
+    <script src="app.js"></script>
+  </body>
+</html>

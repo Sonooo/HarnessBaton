@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (target 0.2.0)
+## 0.2.0 — 2026-12-30
+
+- Added GitHub Pages documentation site (`docs/` + `.github/workflows/pages.yml`) with interactive Migration Command Builder, 20-pair compatibility matrix, searchable CLI/MCP references, and harness playbooks.
+- Refreshed `README.md` for both GitHub and npm (`harnessbaton@0.2.0`).
 
 - Added **Universal Full Chat Session Migration and Restoration Engine** (`harnessbaton/2`) while preserving full backward compatibility with `harnessbaton/1` bundles and CLI commands:
   - Normalized v2 schemas (`schema/message.v2.json`, `schema/session.v2.json`, `schema/manifest.v2.json`), `examples/session.v2.zip`, and `unpackAny` auto-detection.
