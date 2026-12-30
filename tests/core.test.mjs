@@ -53,7 +53,11 @@ test("reject ambiguous paths and secrets", () => {
     "Authorization: Bearer secretword",
     '{"api_key":"secretword"}',
     "https://user:secretword@example.org",
+    "postgres://admin:secretword@db.example.org/app",
+    "redis://:secretword@cache.example.org:6379",
+    "mongodb+srv://user:secretword@cluster.example.net/db",
     "sk-secretword",
+    "npm_1234567890secretword1234567890",
     "<think>secretword</think>",
     "github_pat_secretword",
   ])
@@ -851,6 +855,74 @@ test("Claude successful check output becomes a passing test event", () => {
   );
   assert.equal(events.at(-1).kind, "test");
   assert.equal(events.at(-1).text, "node check.cjs exited 0");
+});
+test("test runner detection covers common stacks and rejects chained commands", () => {
+  const run = (command, exit_code = 1, aggregated_output = "failed") =>
+    parse(
+      {
+        type: "item.completed",
+        item: {
+          type: "command_execution",
+          command,
+          exit_code,
+          aggregated_output,
+        },
+      },
+      "codex",
+    );
+  for (const cmd of [
+    "vitest run",
+    "pnpm test",
+    "cargo test core::parser",
+    "go test ./...",
+    "uv run pytest tests/",
+    "dotnet test",
+  ]) {
+    assert.equal(run(cmd).at(-1).kind, "test", cmd);
+    assert.equal(run(cmd).at(-1).text, cmd + " exited 1");
+  }
+  assert(!run("npm test; echo done").some((e) => e.kind === "test"));
+  const commands = new Map();
+  parse(
+    {
+      type: "assistant",
+      session_id: "claude-spec",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            id: "b1",
+            name: "Bash",
+            input: { command: "node tests/check.mjs" },
+          },
+        ],
+      },
+    },
+    "claude",
+    undefined,
+    commands,
+  );
+  const specEvents = parse(
+    {
+      type: "user",
+      session_id: "claude-spec",
+      message: {
+        content: [
+          {
+            type: "tool_result",
+            tool_use_id: "b1",
+            content: "PASS",
+            is_error: false,
+          },
+        ],
+      },
+    },
+    "claude",
+    undefined,
+    commands,
+  );
+  assert.equal(specEvents.at(-1).kind, "test");
+  assert.equal(specEvents.at(-1).text, "node tests/check.mjs exited 0");
 });
 test("Codex records an explicit PASS for a Node check without treating arbitrary commands as tests", () => {
   const run = (command) =>

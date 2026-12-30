@@ -396,7 +396,7 @@ function testOutcome(command: unknown, output: unknown, exit: number) {
     output.trim() === "PASS" &&
     /^node (?:[\w./\\-]+[./\\])?(?:check|test|spec)\.[cm]?js$/.test(inner);
   if (
-    /^(?:node --test|npm (?:run )?test|pytest|python -m pytest)(?: [\w./= -]+)?$/.test(
+    /^(?:node --test|(?:npm|pnpm|yarn|bun) (?:run )?test|(?:npx )?(?:vitest(?: run)?|jest)|pytest|python3? -m pytest|uv run pytest|cargo test|go test|dotnet test|mvn test|(?:\.\/)?gradlew? test)(?: [\w./:=@ -]+)?$/.test(
       inner,
     ) ||
     passedScript ||
@@ -594,10 +594,9 @@ export function parse(
             command &&
             p.is_error !== true &&
             typeof output === "string" &&
-            output.trim() === "PASS" &&
-            command.trim() === "node check.cjs"
+            output.trim() === "PASS"
           )
-            add("test", "node check.cjs exited 0");
+            add("test", testOutcome(command, output, 0));
         }
       }
   }
@@ -643,6 +642,20 @@ export function parse(
     };
     if (Array.isArray(r.messages))
       for (const msg of r.messages) {
+        if (msg?.info?.role && Array.isArray(msg.parts)) {
+          const role = msg.info.role;
+          if (["user", "assistant"].includes(role))
+            for (const p of msg.parts) {
+              if (p.type === "text" && !p.synthetic && !p.ignored)
+                add(
+                  role === "user" ? "prompt" : "reply",
+                  p.text,
+                  msg.info.modelID,
+                );
+              if (p.type === "tool") tool(p, msg.info.modelID);
+            }
+          continue;
+        }
         if (msg?.type === "user") add("prompt", msg.text);
         if (msg?.type === "assistant" && Array.isArray(msg.content)) {
           for (const p of msg.content) {
@@ -658,20 +671,6 @@ export function parse(
           ["failed", "cancelled"].includes(msg.outcome)
         )
           add("error", "OpenCode turn " + msg.outcome);
-      }
-    if (Array.isArray(r.messages))
-      for (const msg of r.messages) {
-        const role = msg?.info?.role;
-        if (["user", "assistant"].includes(role) && Array.isArray(msg.parts))
-          for (const p of msg.parts) {
-            if (p.type === "text" && !p.synthetic && !p.ignored)
-              add(
-                role === "user" ? "prompt" : "reply",
-                p.text,
-                msg.info.modelID,
-              );
-            if (p.type === "tool") tool(p, msg.info.modelID);
-          }
       }
     if (r.type === "text" && !r.part?.synthetic && !r.part?.ignored)
       add("reply", r.part?.text);

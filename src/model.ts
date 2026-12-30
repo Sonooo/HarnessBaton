@@ -74,9 +74,12 @@ export function redact(s: string) {
       /-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g,
       "[removed]",
     )
-    .replace(/(https?:\/\/)[^\s/]+@/gi, "$1[redacted]@")
     .replace(
-      /\b(?:sk-[\w-]{8,}|gh[pousr]_\w{8,}|github_pat_\w+|AIza[\w-]{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[\w-]+|eyJ[\w-]+\.[\w.-]+)\b/g,
+      /((?:https?|postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?|ftp|ssh):\/\/)[^\s/]+@/gi,
+      "$1[redacted]@",
+    )
+    .replace(
+      /\b(?:sk-[\w-]{8,}|gh[pousr]_\w{8,}|github_pat_\w+|npm_\w{20,}|AIza[\w-]{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[\w-]+|eyJ[\w-]+\.[\w.-]+)\b/g,
       "[redacted]",
     )
     .replace(
