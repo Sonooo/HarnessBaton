@@ -1,0 +1,39 @@
+{
+ "name": "harnessbaton",
+ "version": "0.1.0",
+ "description": "Offline Git checkpoints and portable coding agent handoffs",
+ "type": "module",
+ "license": "MIT",
+ "bin": {
+  "agent-session": "dist/cli.js"
+ },
+ "files": [
+  "dist",
+  "skills",
+  "schema",
+  "examples/session.zip",
+  "SECURITY.md",
+  "BRD.md",
+  "CHANGELOG.md"
+ ],
+ "engines": {
+  "node": ">=24.12.0"
+ },
+ "scripts": {
+  "build": "tsc",
+  "test": "npm run build && node --test tests/*.test.mjs",
+  "prepack": "npm run build",
+  "format": "prettier --write src tests",
+  "schema": "npm run build && node tests/schema.mjs"
+ },
+ "dependencies": {
+  "@modelcontextprotocol/sdk": "^1.32.3",
+  "fflate": "^0.8.4",
+  "zod": "^4.6.7"
+ },
+ "devDependencies": {
+  "@types/node": "^24.19.5",
+  "prettier": "^3.10.3",
+  "typescript": "^5.9.3"
+ }
+}

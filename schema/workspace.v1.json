@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "base": {
+      "type": "string",
+      "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"
+    },
+    "branch": {
+      "type": "string",
+      "maxLength": 256
+    },
+    "staged": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "unstaged": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "untracked": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "instructions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "base",
+    "branch",
+    "staged",
+    "unstaged",
+    "untracked",
+    "instructions"
+  ],
+  "additionalProperties": false
+}
