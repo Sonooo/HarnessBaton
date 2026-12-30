@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -408,7 +409,7 @@ test("all 20 directional harness pairs have honest strategies and 6-hop migratio
         readFileSync(join(src, "CONTEXT.md"), "utf8").includes("HB-HOP-5512"),
       );
     }
-    const store = new Store(src);
+    const store = new Store(realpathSync.native(src));
     const s = store.getSession();
     assert(s);
     assert(s.harnessesUsed.includes("codex"));
